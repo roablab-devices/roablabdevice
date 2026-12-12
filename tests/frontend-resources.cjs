@@ -24,7 +24,7 @@ Object.entries(config.computed).forEach(([key,fn])=>Object.defineProperty(app,ke
  await app.submitResourceDialog();assert.equal(app.loans[0].outstanding,4);assert.equal(app.deviceById('MOTOR').stock.available,16);assert.equal(app.myHoldingCount,4);
  const loan=app.loans[0];app.openResourceDialog('return',app.deviceById('MOTOR'),loan);app.resourceForm.quantity=2;
  await app.submitResourceDialog();assert.equal(app.loans[0].outstanding,2);assert.equal(app.quantityReturns[0].audit_status,'pending');
- app.adminUser={user_id:'qa',full_name:'QA',role:'INSPECTOR'};app.staffSession=h.qa;
+ app.adminUser={user_id:'qa',full_name:'QC',role:'INSPECTOR'};app.staffSession=h.qa;
  await app.auditQuantityReturn(app.quantityReturns[0],'approved');assert.equal(app.deviceById('MOTOR').stock.available,18);
  app.openResourceDialog('borrow',app.deviceById('MOTOR'));app.resourceForm.quantity=1;app.resourceForm.purpose='Test mất phản hồi';
  failAfterWrite=true;await app.submitResourceDialog();assert.equal(app.resourceRetryPending,true);const num=h.rows.Loans.length;
@@ -50,5 +50,5 @@ Object.entries(config.computed).forEach(([key,fn])=>Object.defineProperty(app,ke
  app.openEditDeviceModal(invalid);Object.assign(app.deviceForm,{open_hour:'08:00',close_hour:'18:00',accessories:'Nguồn, Cáp'});
  await app.saveDeviceAsAdmin();assert.equal(app.invalidConfigurationDevices.length,0,'Staff can repair the invalid row through the UI');assert.equal(app.deviceById('ROBOT').open_hour,'08:00');
  app.logoutStaff();app.openResourceDialog('borrow',app.deviceById('MOTOR'));assert.equal(app.currentStudent,null);
- console.log('PASS: frontend/backend quantity, partial return, QA, retry, booking, filters, staff session and invalid-hours recovery');
+ console.log('PASS: frontend/backend quantity, partial return, QC, retry, booking, filters, staff session and invalid-hours recovery');
 })().catch(e=>{console.error(e);process.exitCode=1;});

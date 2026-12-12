@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, '../Code.gs'), 'utf8');
 function harness({now = '2026-11-23T01:00:00.000Z', migrate = true, timezone = 'Asia/Ho_Chi_Minh', sourceOverride = source} = {}) {
   const rows = {
     Devices: [['ID','Name','Category','Location','Accessories','Image','Specs','Document','Status','Holder','Holder name','Purpose','Updated'], ['D1','Single device','Khác','Lab','','','','','Trong kho','','','','']],
-    Users: [['ID','PIN','Name','Phone','Role','Cohort'], ['admin','test-admin-password','Admin','','ADMIN'], ['qa','test-qa-password','QA','','INSPECTOR'], ['sv01','test-sv-password','An','','STUDENT'], ['sv02','test-sv-password','Bình','','STUDENT']],
+    Users: [['ID','PIN','Name','Phone','Role','Cohort'], ['admin','test-admin-password','Admin','','ADMIN'], ['qa','test-qa-password','QC','','INSPECTOR'], ['sv01','test-sv-password','An','','STUDENT'], ['sv02','test-sv-password','Bình','','STUDENT']],
     Logs: [['Time','ID','User','Action','Devices','Purpose','Accessories','Condition','Note','Photo','Preview','Audit','Inspector','Audit note']]
   };
   let writes = 0, locked = false, uid = 0, failWrite = false;
@@ -56,7 +56,7 @@ function harness({now = '2026-11-23T01:00:00.000Z', migrate = true, timezone = '
   const loginStudent = id => {const response=post({action:'user_login',user_id:id,pin:'test-sv-password'});if(!response.success)throw Error(response.message);students[id]=response.session;return response;};
   loginStudent('sv01'); loginStudent('sv02');
   const adminPost=payload=>post({...payload,staff_session:admin});
-  const qaPost=payload=>post({...payload,staff_session:qa});
+  const qcPost=payload=>post({...payload,staff_session:qa});
   if(migrate) {const result=adminPost({action:'admin_upgrade_schema'});if(!result.success)throw Error(result.message);}
   function addDevice(id, config={}) {
     const result=adminPost({action:'admin_save_device',device_id:id,name:id,usage_mode:'portable',tracking_mode:'quantity',total_quantity:20,unavailable_quantity:0,service_status:'ready',open_hour:'08:00',close_hour:'18:00',max_minutes:480,buffer_minutes:0,...config});
@@ -64,6 +64,6 @@ function harness({now = '2026-11-23T01:00:00.000Z', migrate = true, timezone = '
   }
   const get=()=>context.doGet({});
   const stock=id=>get().devices.find(d=>d.device_id===id).stock;
-  return {rows,context,ss,post,rawPost,adminPost,qaPost,addDevice,get,stock,cache,formats,admin,qa,students,stamp,writes:()=>writes,setFailWrite:value=>failWrite=value,setLocked:value=>locked=value};
+  return {rows,context,ss,post,rawPost,adminPost,qcPost,addDevice,get,stock,cache,formats,admin,qa,students,stamp,writes:()=>writes,setFailWrite:value=>failWrite=value,setLocked:value=>locked=value};
 }
 module.exports = {harness};

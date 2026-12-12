@@ -3,7 +3,7 @@
  * ROAB LAB - SMART LAB ASSET MANAGER (GOOGLE APPS SCRIPT BACKEND)
  * Hỗ trợ:
  * 1. Quản Trị Viên (Thêm, Bớt/Xóa thiết bị, Sửa thông số & tài liệu, Log chỉnh sửa)
- * 2. Kiểm Định (QA Audit đối soát ảnh song song & phê duyệt/báo vi phạm)
+ * 2. Kiểm Định (QC Audit đối soát ảnh song song & phê duyệt/báo vi phạm)
  * 3. Sinh Viên (Đăng nhập bằng MSSV + mã PIN do lab cấp, Chụp ảnh trải phẳng linh kiện nén Drive)
  * ======================================================================================
  */
@@ -586,7 +586,7 @@ function inventoryHandle(ss, payload, staff) {
 
 /**
  * ======================================================================================
- * 1. doGet(e): Trả về Devices, Whitelist, Hàng đợi Kiểm định QA và Nhật ký Chỉnh sửa Admin
+ * 1. doGet(e): Trả về Devices, Whitelist, Hàng đợi Kiểm định QC và Nhật ký Chỉnh sửa Admin
  * ======================================================================================
  */
 function doGet(e) {
@@ -635,7 +635,7 @@ function doGet(e) {
         if (actionType.indexOf("[Admin]") !== -1) {
           if (editLogs.length < 50) editLogs.push(logItem);
         } else {
-          // Chỉ giao dịch "Trả về kho" mới đưa vào hàng đợi kiểm định (QA Audit)
+          // Chỉ giao dịch "Trả về kho" mới đưa vào hàng đợi kiểm định (QC Audit)
           if (actionType === "Trả về kho" && auditQueue.length < 50) auditQueue.push(logItem);
           
           deviceIds.forEach(id => {
@@ -1018,7 +1018,7 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------
-    // LUỒNG 4: KIỂM ĐỊNH VIÊN (QA) PHÊ DUYỆT / BÁO CẢNH BÁO ẢNH BÀN GIAO
+    // LUỒNG 4: KIỂM ĐỊNH VIÊN (QC) PHÊ DUYỆT / BÁO CẢNH BÁO ẢNH BÀN GIAO
     // -------------------------------------------------------------
     if (action === "audit_transaction") {
       const logSheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
@@ -1463,7 +1463,7 @@ function initialSetup() {
     const logHeaders = [
       "Thời gian", "Mã giao dịch", "Người thực hiện", "Hành động", "Danh sách thiết bị",
       "Dự án / Mục đích", "Phụ kiện kiểm tra", "Tình trạng", "Ghi chú sinh viên",
-      "Link ảnh Drive", "Xem trước ảnh", "Trạng thái kiểm định", "Người kiểm định", "Ghi chú QA"
+      "Link ảnh Drive", "Xem trước ảnh", "Trạng thái kiểm định", "Người kiểm định", "Ghi chú QC"
     ];
     appendTextRow(logSheet, logHeaders);
     logSheet.getRange(1, 1, 1, logHeaders.length).setFontWeight("bold").setBackground("#1e293b").setFontColor("#ffffff");

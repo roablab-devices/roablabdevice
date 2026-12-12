@@ -6,7 +6,7 @@ const { Zalo, ThreadType, LoginQRCallbackEventType } = require("zca-js");
 
 const COOKIE_PATH = path.join(__dirname, "cookies.json");
 const PORT = process.env.PORT || 3000;
-// ID nhóm Zalo mặc định nhận thông báo QA
+// ID nhóm Zalo mặc định nhận thông báo QC
 const DEFAULT_GROUP_ID = "3454929219339921562";
 
 // URL hệ thống Smart Lab Asset Manager (Code.gs)
@@ -59,8 +59,8 @@ async function checkNewQARequests() {
     const newItems = pendingItems.filter(item => !notifiedSet.has(item.tx_id));
 
     if (newItems.length > 0) {
-      console.log(`\n🔔 [PHÁT HIỆN MỚI] Có ${newItems.length} lượt bàn giao mới cần QA phê duyệt!`);
-      const msg = `🔔 Có ${newItems.length} lượt cần kiểm định phê duyệt mới. Nhờ các bạn QA vào check nhé!`;
+      console.log(`\n🔔 [PHÁT HIỆN MỚI] Có ${newItems.length} lượt bàn giao mới cần QC phê duyệt!`);
+      const msg = `🔔 Có ${newItems.length} lượt cần kiểm định phê duyệt mới. Nhờ các bạn QC vào check nhé!`;
       await zaloApi.sendMessage(msg, String(DEFAULT_GROUP_ID), ThreadType.Group);
       console.log(`📤 Đã gửi thông báo vào nhóm [${DEFAULT_GROUP_ID}]: ${msg}`);
 
@@ -98,7 +98,7 @@ const zalo = new Zalo({
 
 async function startBot() {
   console.log("==================================================");
-  console.log("🤖 ROAB LAB - ZALO BOT THÔNG BÁO QA (Dual-Boot)");
+  console.log("🤖 ROAB LAB - ZALO BOT THÔNG BÁO QC (Dual-Boot)");
   console.log("==================================================");
 
   // 1. Thử đăng nhập bằng cookie đã lưu trước đó
@@ -162,7 +162,7 @@ function setupBotFeatures() {
     console.log(`- Người gửi: ${msg.data ? msg.data.uidFrom : "N/A"}`);
     console.log(`- Nội dung: ${msg.data && msg.data.content ? msg.data.content : ""}`);
     if (isGroup) {
-      console.log(`(👉 Copy "groupId: ${msg.threadId}" để cấu hình thông báo QA)\n`);
+      console.log(`(👉 Copy "groupId: ${msg.threadId}" để cấu hình thông báo QC)\n`);
     }
   });
 
@@ -170,11 +170,11 @@ function setupBotFeatures() {
   app.listen(PORT, () => {
     console.log(`🚀 API Server đang chạy tại: http://localhost:${PORT}`);
     console.log(`- Kiểm tra trạng thái: GET  http://localhost:${PORT}/status`);
-    console.log(`- Bắn thông báo QA:   POST http://localhost:${PORT}/notify-qa`);
+    console.log(`- Bắn thông báo QC:   POST http://localhost:${PORT}/notify-qa`);
     console.log(`- Gửi tin nhắn tự do: POST http://localhost:${PORT}/send-message`);
   });
 
-  // Tự động kiểm tra danh sách QA từ hệ thống: CHỈ BÁO KHI CÓ LƯỢT MỚI
+  // Tự động kiểm tra danh sách QC từ hệ thống: CHỈ BÁO KHI CÓ LƯỢT MỚI
   setInterval(checkNewQARequests, CHECK_INTERVAL_MS);
   checkNewQARequests();
   console.log(`👀 Đã kích hoạt giám sát tự động: Chỉ báo đúng 1 lần khi có lượt mới!`);
@@ -188,7 +188,7 @@ app.get("/status", (req, res) => {
   });
 });
 
-// 2. Endpoint thông báo số lượt cần QA phê duyệt (gọn gàng, đơn giản)
+// 2. Endpoint thông báo số lượt cần QC phê duyệt (gọn gàng, đơn giản)
 app.post("/notify-qa", async (req, res) => {
   try {
     if (!zaloApi) {
@@ -207,14 +207,14 @@ app.post("/notify-qa", async (req, res) => {
       text = message;
     } else {
       const soLuot = count || 1;
-      text = `🔔 Có ${soLuot} lượt cần kiểm định phê duyệt mới. Nhờ các bạn QA vào check nhé!`;
+      text = `🔔 Có ${soLuot} lượt cần kiểm định phê duyệt mới. Nhờ các bạn QC vào check nhé!`;
     }
 
     const result = await zaloApi.sendMessage(text, String(targetGroupId), ThreadType.Group);
     console.log(`📤 Đã gửi thông báo vào nhóm [${targetGroupId}]: ${text}`);
     res.json({ success: true, result });
   } catch (error) {
-    console.error("Lỗi gửi thông báo QA:", error);
+    console.error("Lỗi gửi thông báo QC:", error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
