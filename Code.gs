@@ -452,6 +452,27 @@ function inventoryValidateDeviceChange(ss, payload, oldRow) {
   }
   return config;
 }
+function inventoryAdminLog(ss, staff, actionLabel, deviceId, projectTag, note) {
+  const logSheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+  if (!logSheet) return;
+  const nowStr = Utilities.formatDate(new Date(), 'GMT+7', 'yyyy-MM-dd HH:mm:ss');
+  appendTextRow(logSheet, [
+    nowStr,
+    'ADMIN-' + Utilities.formatDate(new Date(), 'GMT+7', 'yyyyMMdd-HHmmss'),
+    staff.full_name,
+    actionLabel,
+    deviceId,
+    projectTag || '',
+    '',
+    '',
+    note || '',
+    '',
+    '',
+    'Đã ghi nhận',
+    staff.full_name,
+    actionLabel
+  ]);
+}
 function inventoryHandle(ss, payload, staff) {
   const action = payload.action;
   if (action === 'admin_upgrade_schema') return inventoryUpgrade(ss);
@@ -579,6 +600,110 @@ function inventoryHandle(ss, payload, staff) {
     record.transition_request_id = transitionId; record.transition_hash = transitionHash;
     inventoryUpdate(ss, 'Bookings', record);
     return {success: true, message: 'Đã cập nhật lịch sử dụng.'};
+  }
+  if (action === 'admin_loan_borrow') {
+    if (!staff) throw new Error('Tài khoản không có quyền cho thao tác này.');
+    const device = inventoryDevice(ss, payload.device_id);
+    if (device.config.usage_mode !== 'portable' || device.config.tracking_mode !== 'quantity') throw new Error('Thiết bị này không dùng phiếu mượn số lượng.');
+    const borrower = inventoryUser(ss, payload.user_id);
+    const requestId = inventoryRequestId(payload);
+    const requestHash = inventoryRequestHash(payload, borrower);
+    const duplicate = state.loans.find(r => r.request_id === requestId);
+    if (duplicate) {
+      if (duplicate.request_hash !== requestHash) throw new Error('Mã yêu cầu đã dùng cho phiếu khác.');
+      return {success: true, message: 'Phiếu mượn đã được ghi nhận.', loan_id: duplicate.loan_id};
+    }
+    const quantity = inventoryInt(payload.quantity, 1, device.config.total_quantity);
+    const purpose = inventoryText(payload.purpose, 500);
+    if (!purpose) throw new Error('Nhập mục đích sử dụng.');
+    if (quantity > inventorySummary(device, state).available) throw new Error('Không đủ số lượng có thể mượn. Hãy tải lại dữ liệu.');
+    const userNote = inventoryText(payload.note, 1800);
+    const fullNote = userNote ? userNote + ' [Admin tạo hộ: ' + staff.full_name + ']' : '[Admin tạo hộ: ' + staff.full_name + ']';
+    const loan = {loan_id: inventoryId('LN'), device_id: device.device_id, user_id: borrower.user_id, user_name: borrower.full_name, quantity, purpose, note: fullNote, created_at: inventoryNow(), request_id: requestId, request_hash: requestHash};
+    inventoryAppend(ss, 'Loans', loan);
+    inventoryAdminLog(ss, staff, '[Admin] Cho mượn số lượng hộ', device.device_id, purpose, 'Tạo phiếu cho ' + borrower.full_name + ' (' + borrower.user_id + ') · SL: ' + quantity + (userNote ? ' · ' + userNote : ''));
+    return {success: true, message: 'Đã tạo phiếu mượn ' + quantity + ' thiết bị cho ' + borrower.full_name + '.', loan_id: loan.loan_id};
+  }
+  if (action === 'admin_loan_return') {
+    if (!staff) throw new Error('Tài khoản không có quyền cho thao tác này.');
+    const loan = state.loans.find(r => r.loan_id === payload.loan_id);
+    if (!loan) throw new Error('Không tìm thấy phiếu mượn.');
+    const outstanding = inventoryLoanOutstanding(loan, state.returns);
+    if (outstanding <= 0) throw new Error('Phiếu mượn này đã hoàn trả hết.');
+    const requestId = inventoryRequestId(payload);
+    const requestHash = inventoryRequestHash(payload, staff);
+    const duplicate = state.returns.find(r => r.request_id === requestId);
+    if (duplicate) {
+      if (duplicate.request_hash !== requestHash) throw new Error('Mã yêu cầu đã dùng cho phiếu khác.');
+      return {success: true, message: 'Phiếu trả đã được ghi nhận.', return_id: duplicate.return_id};
+    }
+    const quantity = inventoryInt(payload.quantity, 1, outstanding);
+    if (!['good', 'missing', 'faulty'].includes(payload.condition)) throw new Error('Chọn tình trạng hoàn trả.');
+    if (payload.condition !== 'good' && !inventoryText(payload.note)) throw new Error('Ghi rõ tình trạng thiếu/hỏng.');
+    const autoApprove = payload.auto_approve === true && payload.condition === 'good';
+    const nowIso = inventoryNow();
+    const record = {
+      return_id: inventoryId('RT'),
+      loan_id: loan.loan_id,
+      device_id: loan.device_id,
+      user_id: loan.user_id,
+      user_name: loan.user_name,
+      quantity,
+      condition: payload.condition,
+      note: inventoryText(payload.note),
+      created_at: nowIso,
+      audit_status: autoApprove ? 'approved' : 'pending',
+      audited_by: autoApprove ? staff.full_name : '',
+      audit_note: autoApprove ? 'Admin xác nhận nhập kho trực tiếp' : '',
+      audited_at: autoApprove ? nowIso : '',
+      request_id: requestId,
+      request_hash: requestHash
+    };
+    inventoryAppend(ss, 'Returns', record);
+    inventoryAdminLog(ss, staff, '[Admin] Ghi nhận trả hộ', loan.device_id, loan.purpose, 'Trả hộ ' + loan.user_name + ' (' + loan.user_id + ') · SL: ' + quantity + (autoApprove ? ' · Nhập kho trực tiếp' : ' · Chờ kiểm định') + (record.note ? ' · ' + record.note : ''));
+    return {success: true, message: autoApprove ? ('Đã ghi nhận trả ' + quantity + ' thiết bị và nhập lại kho.') : ('Đã ghi nhận trả ' + quantity + ' thiết bị, đang chờ kiểm định.'), return_id: record.return_id};
+  }
+  if (action === 'admin_loan_transfer') {
+    if (!staff) throw new Error('Tài khoản không có quyền cho thao tác này.');
+    const loan = state.loans.find(r => r.loan_id === payload.loan_id);
+    if (!loan) throw new Error('Không tìm thấy phiếu mượn.');
+    const outstanding = inventoryLoanOutstanding(loan, state.returns);
+    if (outstanding <= 0) throw new Error('Chỉ chỉnh sửa/chuyển người giữ cho phiếu còn số lượng đang giữ.');
+    const newBorrower = inventoryUser(ss, payload.new_user_id);
+    const transferQty = payload.quantity == null || payload.quantity === '' ? outstanding : inventoryInt(payload.quantity, 1, outstanding);
+    const newPurpose = payload.purpose != null && String(payload.purpose).trim() ? inventoryText(payload.purpose, 500) : loan.purpose;
+    const newNote = payload.note != null ? inventoryText(payload.note, 1800) : loan.note;
+    const hasReturns = state.returns.some(r => r.loan_id === loan.loan_id);
+    const sameUser = inventoryKey(newBorrower.user_id) === inventoryKey(loan.user_id);
+    if (sameUser) {
+      loan.purpose = newPurpose;
+      loan.note = newNote;
+      inventoryUpdate(ss, 'Loans', loan);
+    } else if (!hasReturns && transferQty === outstanding) {
+      loan.user_id = newBorrower.user_id;
+      loan.user_name = newBorrower.full_name;
+      loan.purpose = newPurpose;
+      loan.note = newNote;
+      inventoryUpdate(ss, 'Loans', loan);
+    } else {
+      loan.quantity = String(Number(loan.quantity) - transferQty);
+      inventoryUpdate(ss, 'Loans', loan);
+      const splitLoan = {
+        loan_id: inventoryId('LN'),
+        device_id: loan.device_id,
+        user_id: newBorrower.user_id,
+        user_name: newBorrower.full_name,
+        quantity: transferQty,
+        purpose: newPurpose,
+        note: newNote ? newNote + ' [Chuyển từ ' + loan.user_name + ']' : '[Chuyển từ ' + loan.user_name + ']',
+        created_at: inventoryNow(),
+        request_id: inventoryId('TRF'),
+        request_hash: ''
+      };
+      inventoryAppend(ss, 'Loans', splitLoan);
+    }
+    inventoryAdminLog(ss, staff, '[Admin] Đổi người giữ phiếu mượn', loan.device_id, newPurpose, loan.user_name + ' (' + loan.user_id + ') → ' + newBorrower.full_name + ' (' + newBorrower.user_id + ') · SL: ' + transferQty + (newNote ? ' · ' + newNote : ''));
+    return {success: true, message: sameUser ? 'Đã cập nhật thông tin phiếu mượn.' : ('Đã chuyển ' + transferQty + ' thiết bị sang ' + newBorrower.full_name + '.')};
   }
   throw new Error('Thao tác số lượng/lịch không hợp lệ.');
 }
@@ -746,10 +871,10 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
 
     // Staff roles come from a server-issued session and the current Users sheet.
-    const staffActions = ['admin_save_device', 'admin_delete_device', 'audit_transaction', 'admin_unlock', 'admin_upgrade_schema', 'inventory_audit_return', 'inventory_repair_return', 'booking_block'];
+    const staffActions = ['admin_save_device', 'admin_delete_device', 'audit_transaction', 'admin_unlock', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer', 'inventory_audit_return', 'inventory_repair_return', 'booking_block'];
     let staff = null;
     if (staffActions.includes(action) || (action === 'booking_update' && ['approve', 'reject', 'no_show', 'repair'].includes(payload.transition)) || (action === 'booking_update' && payload.staff_session)) {
-      const roles = ['admin_delete_device', 'admin_upgrade_schema'].includes(action) ? ['ADMIN'] : ['ADMIN', 'INSPECTOR'];
+      const roles = ['admin_delete_device', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer'].includes(action) ? ['ADMIN'] : ['ADMIN', 'INSPECTOR'];
       staff = inventoryStaff(ss, payload.staff_session, roles);
       payload.admin_name = staff.full_name;
       payload.inspector_name = staff.full_name;
@@ -758,7 +883,7 @@ function doPost(e) {
       if (payload.staff_session) CacheService.getScriptCache().remove('session_' + String(payload.staff_session).slice(0, 180));
       return createJsonResponse({success: true});
     }
-    if (action === 'admin_upgrade_schema' || action.startsWith('inventory_') || action.startsWith('booking_')) {
+    if (action === 'admin_upgrade_schema' || action.startsWith('inventory_') || action.startsWith('booking_') || action.startsWith('admin_loan_')) {
       return createJsonResponse(inventoryHandle(ss, payload, staff));
     }
 
@@ -1155,6 +1280,38 @@ function doPost(e) {
       } else {
         return createJsonResponse({ success: false, message: `Không tìm thấy thiết bị [${payload.device_id}]!` });
       }
+    }
+
+    if (action === 'admin_update_holding') {
+      const devSheet = ss.getSheetByName(CONFIG.SHEET_DEVICES);
+      if (!devSheet) return createJsonResponse({ success: false, message: 'Sheet Devices không tồn tại!' });
+      const device = inventoryDevice(ss, payload.device_id);
+      if (device.config.usage_mode !== 'portable' || device.config.tracking_mode !== 'individual') {
+        throw new Error('Chỉ chỉnh sửa trực tiếp trạng thái/người giữ cho thiết bị mượn từng chiếc. Thiết bị số lượng dùng mục phiếu mượn.');
+      }
+      const nextStatus = String(payload.status || '').trim();
+      if (!['Trong kho', 'Đang mượn', 'Chờ kiểm định', 'Báo lỗi/Khóa'].includes(nextStatus)) {
+        throw new Error('Trạng thái thiết bị không hợp lệ.');
+      }
+      let holderId = '';
+      let holderName = '';
+      let projectTag = '';
+      if (nextStatus === 'Đang mượn') {
+        const holder = inventoryUser(ss, payload.holder_id);
+        holderId = holder.user_id;
+        holderName = holder.full_name;
+        projectTag = inventoryText(payload.project_tag, 500);
+      }
+      const note = inventoryText(payload.note, 2000);
+      const oldStatus = String(device.row[8] || 'Trong kho').trim();
+      const oldHolderId = String(device.row[9] || '').trim();
+      const oldHolderName = String(device.row[10] || '').trim();
+      const nowStr = Utilities.formatDate(new Date(), 'GMT+7', 'yyyy-MM-dd HH:mm:ss');
+      setTextMatrix(devSheet, device.index, 9, [[nextStatus, holderId, holderName, projectTag, nowStr]]);
+      const oldSummary = oldStatus + (oldHolderName ? ' (' + oldHolderName + (oldHolderId ? ' - ' + oldHolderId : '') + ')' : '');
+      const newSummary = nextStatus + (holderName ? ' (' + holderName + (holderId ? ' - ' + holderId : '') + ')' : '');
+      inventoryAdminLog(ss, staff, '[Admin] Cập nhật người giữ', device.device_id, projectTag, oldSummary + ' → ' + newSummary + (note ? ' · ' + note : ''));
+      return createJsonResponse({ success: true, message: 'Đã cập nhật trạng thái/người giữ cho [' + device.device_id + '] thành công!' });
     }
 
     // -------------------------------------------------------------

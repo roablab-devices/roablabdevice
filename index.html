@@ -230,7 +230,7 @@
           <div class="flex flex-wrap justify-between gap-3"><h2 class="text-base font-bold text-white">{{ deviceName(loan.device_id) }}</h2><strong :class="loan.outstanding ? 'text-amber-300' : 'text-emerald-300'">Còn giữ: {{ loan.outstanding }}</strong></div>
           <p class="text-sm text-slate-300">{{ loan.user_name }} · Mượn {{ loan.quantity }} · Đã trả {{ Number(loan.quantity) - loan.outstanding }} · {{ formatResourceDate(loan.created_at) }}</p>
           <p class="text-sm text-brand-grayText">{{ loan.purpose }} · {{ loan.note }}</p>
-          <div class="flex flex-wrap gap-2"><button v-if="loan.outstanding > 0 && isResourceOwner(loan)" @click="openResourceDialog('return', deviceById(loan.device_id), loan)" class="btn btn-sm bg-amber-400 text-black">Trả thiết bị</button><button @click="openResourceDialog('borrow', deviceById(loan.device_id))" class="btn btn-sm bg-white/10 text-white">Mượn thêm</button></div>
+          <div class="flex flex-wrap gap-2"><button v-if="loan.outstanding > 0 && isResourceOwner(loan)" @click="openResourceDialog('return', deviceById(loan.device_id), loan)" class="btn btn-sm bg-amber-400 text-black">Trả thiết bị</button><button @click="openResourceDialog('borrow', deviceById(loan.device_id))" class="btn btn-sm bg-white/10 text-white">Mượn thêm</button><button v-if="isAdmin && loan.outstanding > 0" @click="openAdminCustodyModal(deviceById(loan.device_id), loan, 'return')" class="btn btn-sm bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Trả hộ (Admin)</button><button v-if="isAdmin && loan.outstanding > 0" @click="openAdminCustodyModal(deviceById(loan.device_id), loan, 'transfer')" class="btn btn-sm bg-white/10 text-amber-300 border border-amber-500/40">Đổi người giữ</button></div>
           <div v-for="r in returnsForLoan(loan.loan_id)" :key="r.return_id" class="text-sm text-slate-300 border-t border-brand-border pt-2">Trả {{ r.quantity }} · {{ formatResourceDate(r.created_at) }} · {{ returnStatusLabel(r.audit_status) }}<span v-if="r.audit_note"> · {{ r.audit_note }}</span></div>
         </div>
       </template>
@@ -1540,6 +1540,9 @@
                   </td>
                   <td class="text-right whitespace-nowrap">
                     <div class="flex items-center justify-end space-x-1.5">
+                      <button v-if="isAdmin && dev.usage_mode !== 'lab'" @click="openAdminCustodyModal(dev)" class="btn btn-xs bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 rounded-lg font-oswald uppercase" title="Chỉnh sửa người giữ & mượn/trả">
+                        <i class="fa-solid fa-people-arrows text-xs mr-1"></i> Mượn/Trả
+                      </button>
                       <button @click="openEditDeviceModal(dev)" class="btn btn-xs bg-white/10 hover:bg-white/20 text-white rounded-lg font-oswald uppercase" title="Sửa thông số & tài liệu">
                         <i class="fa-solid fa-pen text-xs mr-1 text-amber-400"></i> Sửa
                       </button>
@@ -3065,6 +3068,16 @@
           </div>
         </fieldset>
 
+        <div v-if="isAdmin && isEditingExistingDevice && deviceForm.usage_mode === 'portable'" class="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="text-slate-300">
+            <span class="font-bold text-cyan-300 block">Quản lý người giữ &amp; mượn trả</span>
+            <span>Chỉnh sửa người đang cầm hoặc tạo phiếu mượn/trả hộ cho thiết bị này.</span>
+          </div>
+          <button type="button" @click="showDeviceEditModal = false; openAdminCustodyModal(deviceById(deviceForm.device_id))" class="btn btn-xs bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 rounded-lg font-oswald uppercase">
+            Mở quản lý người giữ / mượn trả
+          </button>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-oswald uppercase font-bold text-slate-300 mb-1">Vị Trí Hộp / Khay:</label>
@@ -3159,6 +3172,177 @@
     </div>
   </dialog>
 
+  <!-- MODAL: ADMIN CUSTODY & BORROW/RETURN -->
+  <dialog :open="!!adminCustodyDevice" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+    <div v-if="adminCustodyDevice" class="modal-box bg-brand-card border border-brand-border p-5 rounded-2xl max-w-2xl w-full mx-auto shadow-2xl space-y-4 text-sm">
+      <div class="flex items-start justify-between gap-3 border-b border-brand-border pb-3">
+        <div>
+          <h3 class="font-oswald text-base sm:text-lg font-bold text-white uppercase flex items-center gap-2">
+            <i class="fa-solid fa-people-arrows text-cyan-400"></i>
+            <span>Quản Lý Người Giữ &amp; Mượn/Trả (Admin)</span>
+          </h3>
+          <p class="text-xs text-slate-300 mt-1 font-mono">{{ adminCustodyDevice.device_id }} · {{ adminCustodyDevice.name }}</p>
+        </div>
+        <button type="button" @click="closeAdminCustodyModal" :disabled="adminCustodyBusy" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p v-if="adminCustodyError" role="alert" class="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs">{{ adminCustodyError }}</p>
+
+      <!-- MODE A: INDIVIDUAL DEVICE -->
+      <form v-if="adminCustodyDevice.tracking_mode === 'individual'" @submit.prevent="submitAdminHoldingUpdate" class="space-y-3">
+        <div class="p-3 rounded-xl bg-brand-black border border-brand-border text-xs space-y-1">
+          <div class="text-slate-300">Hiện tại: <strong class="text-white">{{ adminCustodyDevice.status || 'Trong kho' }}</strong></div>
+          <div v-if="adminCustodyDevice.holder_name" class="text-amber-300">Người giữ: {{ adminCustodyDevice.holder_name }} ({{ adminCustodyDevice.holder_id }}) <span v-if="adminCustodyDevice.project_tag">· {{ adminCustodyDevice.project_tag }}</span></div>
+        </div>
+
+        <label class="block text-xs text-slate-300">Trạng thái thiết bị
+          <select v-model="adminHoldingForm.status" :disabled="adminCustodyBusy" class="resource-input mt-1">
+            <option value="Trong kho">Trong kho</option>
+            <option value="Đang mượn">Đang mượn</option>
+            <option value="Chờ kiểm định">Chờ kiểm định</option>
+            <option value="Báo lỗi/Khóa">Báo lỗi/Khóa</option>
+          </select>
+        </label>
+
+        <template v-if="adminHoldingForm.status === 'Đang mượn'">
+          <label class="block text-xs text-slate-300">Tìm thành viên theo MSSV hoặc tên
+            <input v-model="adminCustodyUserSearch" type="search" placeholder="Nhập MSSV hoặc họ tên..." class="resource-input mt-1">
+          </label>
+          <label class="block text-xs text-slate-300">Người đang giữ *
+            <select v-model="adminHoldingForm.holder_id" :disabled="adminCustodyBusy" required class="resource-input mt-1">
+              <option disabled value="">Chọn thành viên</option>
+              <option v-for="u in adminCustodyMembers" :key="u.user_id" :value="u.user_id">{{ u.full_name }} — {{ u.user_id }} ({{ u.cohort || u.role }})</option>
+            </select>
+          </label>
+          <label class="block text-xs text-slate-300">Dự án / Đề tài
+            <input v-model="adminHoldingForm.project_tag" :disabled="adminCustodyBusy" maxlength="500" placeholder="VD: VLA, AMR, Gripper..." class="resource-input mt-1">
+          </label>
+        </template>
+
+        <label class="block text-xs text-slate-300">Ghi chú chỉnh sửa
+          <textarea v-model="adminHoldingForm.note" :disabled="adminCustodyBusy" rows="2" maxlength="2000" placeholder="Lý do cập nhật..." class="resource-input mt-1"></textarea>
+        </label>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="closeAdminCustodyModal" :disabled="adminCustodyBusy" class="btn btn-sm btn-ghost text-brand-grayText">Đóng</button>
+          <button type="submit" :disabled="adminCustodyBusy" class="btn-red-cta px-4 py-2 rounded-xl text-xs font-bold">{{ adminCustodyBusy ? 'Đang lưu...' : 'Lưu trạng thái & người giữ' }}</button>
+        </div>
+      </form>
+
+      <!-- MODE B: QUANTITY DEVICE -->
+      <div v-else class="space-y-4 max-h-[72vh] overflow-y-auto pr-1">
+        <div v-if="adminCustodyDevice.stock" class="p-3 rounded-xl bg-brand-black border border-brand-border text-xs flex flex-wrap gap-3 text-slate-300">
+          <span>Tổng: <strong class="text-white">{{ adminCustodyDevice.stock.total }}</strong></span>
+          <span>Có thể mượn: <strong class="text-emerald-300">{{ adminCustodyDevice.stock.available }}</strong></span>
+          <span>Đang mượn: <strong class="text-amber-300">{{ adminCustodyDevice.stock.borrowed }}</strong></span>
+          <span>Chờ QC: <strong class="text-cyan-300">{{ adminCustodyDevice.stock.pending }}</strong></span>
+          <span>Cách ly: <strong class="text-rose-300">{{ adminCustodyDevice.stock.faulty }}</strong></span>
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-oswald uppercase font-bold text-white">Danh sách đang giữ ({{ adminCustodyActiveLoans.length }})</h4>
+          <p v-if="!adminCustodyActiveLoans.length" class="text-xs text-brand-grayText">Hiện không có ai đang giữ thiết bị này.</p>
+          <div v-for="loan in adminCustodyActiveLoans" :key="loan.loan_id" class="p-3 rounded-xl bg-brand-black border border-brand-border space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <strong class="text-white">{{ loan.user_name }}</strong> <span class="text-brand-grayText font-mono">({{ loan.user_id }})</span>
+                <span class="ml-2 text-amber-300 font-bold">Còn giữ: {{ loan.outstanding }} / {{ loan.quantity }}</span>
+              </div>
+              <div class="flex gap-1.5">
+                <button type="button" @click="toggleAdminLoanAction(loan, 'return')" :disabled="adminCustodyBusy" class="btn btn-xs bg-amber-400 text-black">Trả hộ</button>
+                <button type="button" @click="toggleAdminLoanAction(loan, 'transfer')" :disabled="adminCustodyBusy" class="btn btn-xs bg-white/10 text-white">Đổi người giữ</button>
+              </div>
+            </div>
+            <p class="text-brand-grayText">{{ loan.purpose }} <span v-if="loan.note">· {{ loan.note }}</span></p>
+
+            <!-- Inline Return Form -->
+            <form v-if="adminLoanAction && adminLoanAction.loan_id === loan.loan_id && adminLoanAction.type === 'return'" @submit.prevent="submitAdminLoanReturn" class="p-3 rounded-xl bg-brand-card border border-amber-500/30 space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="block text-slate-300">Số lượng trả (tối đa {{ loan.outstanding }})
+                  <input v-model.number="adminLoanReturnForm.quantity" type="number" min="1" :max="loan.outstanding" step="1" required class="resource-input mt-1">
+                </label>
+                <label class="block text-slate-300">Tình trạng
+                  <select v-model="adminLoanReturnForm.condition" class="resource-input mt-1">
+                    <option value="good">Hoạt động tốt, đủ phụ kiện</option>
+                    <option value="missing">Thiếu phụ kiện</option>
+                    <option value="faulty">Báo lỗi / Hỏng</option>
+                  </select>
+                </label>
+              </div>
+              <label v-if="adminLoanReturnForm.condition === 'good'" class="flex items-center gap-2 text-emerald-300 cursor-pointer">
+                <input v-model="adminLoanReturnForm.auto_approve" type="checkbox" class="checkbox checkbox-xs">
+                <span>Nhập thẳng vào kho (bỏ qua bước chờ QC)</span>
+              </label>
+              <label class="block text-slate-300">Ghi chú {{ adminLoanReturnForm.condition !== 'good' ? '(bắt buộc khi thiếu/hỏng)' : '' }}
+                <input v-model="adminLoanReturnForm.note" :required="adminLoanReturnForm.condition !== 'good'" maxlength="2000" class="resource-input mt-1">
+              </label>
+              <div class="flex justify-end gap-2">
+                <button type="button" @click="adminLoanAction = null" class="btn btn-xs btn-ghost text-brand-grayText">Hủy</button>
+                <button type="submit" :disabled="adminCustodyBusy" class="btn btn-xs bg-amber-400 text-black font-bold">Xác nhận trả hộ</button>
+              </div>
+            </form>
+
+            <!-- Inline Transfer Form -->
+            <form v-if="adminLoanAction && adminLoanAction.loan_id === loan.loan_id && adminLoanAction.type === 'transfer'" @submit.prevent="submitAdminLoanTransfer" class="p-3 rounded-xl bg-brand-card border border-cyan-500/30 space-y-2">
+              <label class="block text-slate-300">Tìm người nhận mới
+                <input v-model="adminCustodyUserSearch" type="search" placeholder="Nhập MSSV hoặc họ tên..." class="resource-input mt-1">
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="block text-slate-300">Chuyển sang thành viên *
+                  <select v-model="adminLoanTransferForm.new_user_id" required class="resource-input mt-1">
+                    <option disabled value="">Chọn thành viên</option>
+                    <option v-for="u in adminCustodyMembers" :key="u.user_id" :value="u.user_id">{{ u.full_name }} — {{ u.user_id }}</option>
+                  </select>
+                </label>
+                <label class="block text-slate-300">Số lượng chuyển (1–{{ loan.outstanding }})
+                  <input v-model.number="adminLoanTransferForm.quantity" type="number" min="1" :max="loan.outstanding" step="1" required class="resource-input mt-1">
+                </label>
+              </div>
+              <label class="block text-slate-300">Mục đích / Đề tài
+                <input v-model="adminLoanTransferForm.purpose" maxlength="500" class="resource-input mt-1">
+              </label>
+              <label class="block text-slate-300">Ghi chú
+                <input v-model="adminLoanTransferForm.note" maxlength="1800" class="resource-input mt-1">
+              </label>
+              <div class="flex justify-end gap-2">
+                <button type="button" @click="adminLoanAction = null" class="btn btn-xs btn-ghost text-brand-grayText">Hủy</button>
+                <button type="submit" :disabled="adminCustodyBusy" class="btn btn-xs bg-cyan-400 text-black font-bold">Xác nhận chuyển</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Borrow on behalf -->
+        <form v-if="adminCustodyDevice.stock && adminCustodyDevice.stock.available > 0" @submit.prevent="submitAdminLoanBorrow" class="p-3 rounded-xl bg-brand-black border border-emerald-500/30 space-y-2 text-xs">
+          <h4 class="font-oswald uppercase font-bold text-emerald-300">Tạo phiếu mượn hộ (còn {{ adminCustodyDevice.stock.available }} chiếc)</h4>
+          <label class="block text-slate-300">Tìm thành viên mượn
+            <input v-model="adminCustodyUserSearch" type="search" placeholder="Nhập MSSV hoặc họ tên..." class="resource-input mt-1">
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="block text-slate-300">Người mượn *
+              <select v-model="adminLoanBorrowForm.user_id" required class="resource-input mt-1">
+                <option disabled value="">Chọn thành viên</option>
+                <option v-for="u in adminCustodyMembers" :key="u.user_id" :value="u.user_id">{{ u.full_name }} — {{ u.user_id }}</option>
+              </select>
+            </label>
+            <label class="block text-slate-300">Số lượng (1–{{ adminCustodyDevice.stock.available }})
+              <input v-model.number="adminLoanBorrowForm.quantity" type="number" min="1" :max="adminCustodyDevice.stock.available" step="1" required class="resource-input mt-1">
+            </label>
+          </div>
+          <label class="block text-slate-300">Mục đích / Đề tài *
+            <input v-model="adminLoanBorrowForm.purpose" required maxlength="500" placeholder="VD: VLA, AMR, Đồ án..." class="resource-input mt-1">
+          </label>
+          <label class="block text-slate-300">Ghi chú
+            <input v-model="adminLoanBorrowForm.note" maxlength="1800" class="resource-input mt-1">
+          </label>
+          <div class="flex justify-end">
+            <button type="submit" :disabled="adminCustodyBusy" class="btn btn-xs bg-emerald-400 text-black font-bold">Tạo phiếu mượn hộ</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
   <!-- TOAST NOTIFICATION -->
   <div v-if="toastMessage" class="toast toast-top toast-center z-50">
     <div class="alert shadow-2xl text-xs font-bold rounded-2xl py-2.5 px-5 border border-white/10 font-oswald uppercase tracking-wider flex items-center space-x-2" 
@@ -3207,6 +3391,15 @@ createApp({
       resourceTab: 'AGENDA', agendaDeviceId: '', agendaFilter: 'all', agendaAnchor: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10),
       selectedBookingId: '', onlyMyLoans: true, loansDeviceId: '',
       resourceDialog: null, resourceForm: {}, resourceError: '', resourceBusy: false, resourceReviewNote: '', quantityAuditNotes: {},
+      adminCustodyDevice: null,
+      adminCustodyUserSearch: '',
+      adminCustodyBusy: false,
+      adminCustodyError: '',
+      adminHoldingForm: { status: 'Trong kho', holder_id: '', project_tag: '', note: '' },
+      adminLoanBorrowForm: { user_id: '', quantity: 1, purpose: '', note: '' },
+      adminLoanAction: null,
+      adminLoanReturnForm: { quantity: 1, condition: 'good', auto_approve: true, note: '' },
+      adminLoanTransferForm: { new_user_id: '', quantity: 1, purpose: '', note: '' },
       resourceRetryPending: false, resourceRequestId: '', resourceClock: Date.now(),
       staffSession: savedStaffToken(),
       dataRequestId: 0,
@@ -3392,6 +3585,22 @@ createApp({
     },
     canEditDevices() {
       return !!this.adminUser && ['ADMIN', 'INSPECTOR'].includes(this.adminUser.role);
+    },
+    isAdmin() {
+      return !!this.adminUser && this.adminUser.role === 'ADMIN';
+    },
+    adminCustodyMembers() {
+      const q = this.normalizeStudentSearch(this.adminCustodyUserSearch);
+      const tokens = q.split(/\s+/).filter(Boolean);
+      return this.studentsWhitelist.filter(u => {
+        if (!tokens.length) return true;
+        const text = this.normalizeStudentSearch(String(u.user_id || '') + ' ' + String(u.full_name || ''));
+        return tokens.every(t => text.includes(t));
+      });
+    },
+    adminCustodyActiveLoans() {
+      if (!this.adminCustodyDevice) return [];
+      return this.loans.filter(l => l.device_id === this.adminCustodyDevice.device_id && l.outstanding > 0).slice().reverse();
     },
     hasApiUrl() { return !!this.apiUrl.trim(); },
     myHoldingCount() {
@@ -3598,6 +3807,136 @@ createApp({
       this.resourceBusy=true;
       try {const result=await this.resourcePost({action:'admin_upgrade_schema'});this.showToast(result.message,'success');await this.fetchData();}
       catch(error) {this.showToast(error.message,'error');} finally {this.resourceBusy=false;}
+    },
+    openAdminCustodyModal(device, loan = null, actionType = null) {
+      if (!this.isAdmin || !device) return;
+      this.adminCustodyDevice = device;
+      this.adminCustodyUserSearch = '';
+      this.adminCustodyError = '';
+      this.adminHoldingForm = {
+        status: device.status || 'Trong kho',
+        holder_id: device.holder_id || '',
+        project_tag: device.project_tag || '',
+        note: ''
+      };
+      this.adminLoanBorrowForm = { user_id: '', quantity: 1, purpose: '', note: '' };
+      this.adminLoanAction = null;
+      if (loan && actionType) {
+        this.toggleAdminLoanAction(loan, actionType);
+      }
+    },
+    closeAdminCustodyModal() {
+      if (this.adminCustodyBusy) return;
+      this.adminCustodyDevice = null;
+      this.adminLoanAction = null;
+      this.adminCustodyError = '';
+    },
+    toggleAdminLoanAction(loan, type) {
+      if (this.adminLoanAction && this.adminLoanAction.loan_id === loan.loan_id && this.adminLoanAction.type === type) {
+        this.adminLoanAction = null;
+        return;
+      }
+      this.adminLoanAction = { loan_id: loan.loan_id, type };
+      if (type === 'return') {
+        this.adminLoanReturnForm = { quantity: loan.outstanding, condition: 'good', auto_approve: true, note: '' };
+      } else {
+        this.adminLoanTransferForm = { new_user_id: loan.user_id, quantity: loan.outstanding, purpose: loan.purpose || '', note: loan.note || '' };
+      }
+    },
+    async submitAdminHoldingUpdate() {
+      if (this.adminCustodyBusy || !this.isAdmin || !this.adminCustodyDevice) return;
+      this.adminCustodyBusy = true;
+      this.adminCustodyError = '';
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_update_holding',
+          device_id: this.adminCustodyDevice.device_id,
+          status: this.adminHoldingForm.status,
+          holder_id: this.adminHoldingForm.holder_id,
+          project_tag: this.adminHoldingForm.project_tag,
+          note: this.adminHoldingForm.note
+        });
+        this.showToast(result.message, 'success');
+        await this.fetchData();
+        this.adminCustodyDevice = this.deviceById(this.adminCustodyDevice.device_id) || null;
+      } catch (e) {
+        this.adminCustodyError = e.message;
+      } finally {
+        this.adminCustodyBusy = false;
+      }
+    },
+    async submitAdminLoanBorrow() {
+      if (this.adminCustodyBusy || !this.isAdmin || !this.adminCustodyDevice) return;
+      this.adminCustodyBusy = true;
+      this.adminCustodyError = '';
+      const reqId = 'ADM-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_loan_borrow',
+          device_id: this.adminCustodyDevice.device_id,
+          user_id: this.adminLoanBorrowForm.user_id,
+          quantity: this.adminLoanBorrowForm.quantity,
+          purpose: this.adminLoanBorrowForm.purpose,
+          note: this.adminLoanBorrowForm.note,
+          request_id: reqId
+        });
+        this.showToast(result.message, 'success');
+        this.adminLoanBorrowForm = { user_id: '', quantity: 1, purpose: '', note: '' };
+        await this.fetchData();
+        this.adminCustodyDevice = this.deviceById(this.adminCustodyDevice.device_id) || null;
+      } catch (e) {
+        this.adminCustodyError = e.message;
+      } finally {
+        this.adminCustodyBusy = false;
+      }
+    },
+    async submitAdminLoanReturn() {
+      if (this.adminCustodyBusy || !this.isAdmin || !this.adminLoanAction) return;
+      this.adminCustodyBusy = true;
+      this.adminCustodyError = '';
+      const reqId = 'ADM-RT-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_loan_return',
+          loan_id: this.adminLoanAction.loan_id,
+          quantity: this.adminLoanReturnForm.quantity,
+          condition: this.adminLoanReturnForm.condition,
+          auto_approve: this.adminLoanReturnForm.auto_approve,
+          note: this.adminLoanReturnForm.note,
+          request_id: reqId
+        });
+        this.showToast(result.message, 'success');
+        this.adminLoanAction = null;
+        await this.fetchData();
+        this.adminCustodyDevice = this.deviceById(this.adminCustodyDevice.device_id) || null;
+      } catch (e) {
+        this.adminCustodyError = e.message;
+      } finally {
+        this.adminCustodyBusy = false;
+      }
+    },
+    async submitAdminLoanTransfer() {
+      if (this.adminCustodyBusy || !this.isAdmin || !this.adminLoanAction) return;
+      this.adminCustodyBusy = true;
+      this.adminCustodyError = '';
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_loan_transfer',
+          loan_id: this.adminLoanAction.loan_id,
+          new_user_id: this.adminLoanTransferForm.new_user_id,
+          quantity: this.adminLoanTransferForm.quantity,
+          purpose: this.adminLoanTransferForm.purpose,
+          note: this.adminLoanTransferForm.note
+        });
+        this.showToast(result.message, 'success');
+        this.adminLoanAction = null;
+        await this.fetchData();
+        this.adminCustodyDevice = this.deviceById(this.adminCustodyDevice.device_id) || null;
+      } catch (e) {
+        this.adminCustodyError = e.message;
+      } finally {
+        this.adminCustodyBusy = false;
+      }
     },
     clearLoadedData() {
       this.loans=[]; this.quantityReturns=[]; this.bookings=[]; this.schemaVersion=1;
