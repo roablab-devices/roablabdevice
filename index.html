@@ -132,7 +132,7 @@
   <!-- Public navigation stays focused on discovery and use. Staff tools follow the authenticated role. -->
   <header class="site-header">
     <div class="header-layout">
-      <button class="site-brand" @click="currentViewMode = 'SHOWROOM'" aria-label="ROAB LAB, về danh mục">ROAB LAB</button>
+      <button class="site-brand" @click="goHome" aria-label="ROAB LAB, về danh mục">ROAB LAB</button>
       <nav class="header-nav" aria-label="Điều hướng chính">
         <button @click="currentViewMode = 'SHOWROOM'" :aria-current="currentViewMode === 'SHOWROOM' ? 'page' : null">Thiết bị</button>
         <button @click="openResourceWorkspace('AGENDA')" :aria-current="currentViewMode === 'RESOURCES' ? 'page' : null">Lịch & phiếu mượn</button>
@@ -155,6 +155,27 @@
       </div>
     </div>
   </header>
+
+  <nav v-if="showBackBar" aria-label="Điều hướng quay lại" class="border-b border-brand-border bg-brand-dark/90 px-4 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <button type="button" @click="navigateBack" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold transition">
+          <i class="fa-solid fa-arrow-left text-xs" aria-hidden="true"></i>
+          <span>{{ navBackButtonLabel }}</span>
+        </button>
+        <ol class="flex flex-wrap items-center gap-1.5 text-brand-grayText min-w-0">
+          <li><button type="button" @click="goHome" class="hover:text-white transition">Thiết bị</button></li>
+          <template v-for="(crumb, idx) in navBreadcrumbs" :key="idx">
+            <li aria-hidden="true" class="text-slate-500">/</li>
+            <li>
+              <button v-if="crumb.onClick" type="button" @click="crumb.onClick()" class="hover:text-white transition">{{ crumb.label }}</button>
+              <span v-else class="text-slate-200 font-medium">{{ crumb.label }}</span>
+            </li>
+          </template>
+        </ol>
+      </div>
+    </div>
+  </nav>
 
     <div v-if="canEditDevices && invalidConfigurationDevices.length" class="px-4 py-3 border-b border-amber-500/40 bg-amber-950/30 text-amber-200 text-sm" role="status">
     <details class="max-w-7xl mx-auto"><summary class="cursor-pointer font-bold">Có {{ invalidConfigurationDevices.length }} thiết bị cần sửa cấu hình. Các thiết bị khác vẫn tải bình thường.</summary>
@@ -2637,7 +2658,7 @@
     </div>
   </footer>
 
-    <dialog :open="showPasswordModal" class="modal bg-black/85 backdrop-blur-sm z-50">
+    <dialog :open="showPasswordModal" @cancel.prevent="closePasswordModal()" @click="closeModalOnBackdrop($event, 'password')" class="modal bg-black/85 backdrop-blur-sm z-50">
     <form v-if="showPasswordModal" @submit.prevent="changeAccountPassword" class="modal-box bg-brand-card border border-brand-border rounded-2xl space-y-4">
       <h3 class="font-oswald text-lg font-bold text-white">ĐỔI MẬT KHẨU TÀI KHOẢN</h3>
       <p class="text-xs text-brand-grayText">Chỉ Admin được đổi mật khẩu. Cần xác nhận mật khẩu Admin hiện tại.</p>
@@ -2665,7 +2686,7 @@
   </dialog>
 
   <!-- MODAL: STAFF LOGIN (ADMIN / INSPECTOR) -->
-  <dialog :open="showStaffLoginModal" @cancel.prevent="showStaffLoginModal = false" @click="closeStaffLoginOnBackdrop" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="showStaffLoginModal" @cancel.prevent="closeStaffLoginModal()" @click="closeModalOnBackdrop($event, 'login')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <form @submit.prevent="handleStaffLogin" class="modal-box bg-brand-card border border-brand-border p-0 rounded-2xl max-w-md w-full mx-auto shadow-2xl overflow-hidden">
       <div class="relative px-6 pt-7 pb-5 border-b border-brand-border text-center">
         <span class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-red/40 bg-brand-red/10 text-lg text-brand-red" aria-hidden="true">
@@ -2673,7 +2694,7 @@
         </span>
         <h3 class="font-oswald text-lg font-bold uppercase text-white">Đăng nhập ROAB LAB</h3>
         <p class="mt-1 text-sm text-brand-grayText">Sinh viên và cán bộ dùng chung tài khoản phòng lab.</p>
-        <button type="button" @click="showStaffLoginModal = false" class="absolute right-4 top-4 text-brand-grayText transition hover:text-white" aria-label="Đóng cửa sổ đăng nhập">
+        <button type="button" @click="closeStaffLoginModal()" class="absolute right-4 top-4 text-brand-grayText transition hover:text-white" aria-label="Đóng cửa sổ đăng nhập">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
@@ -2710,14 +2731,14 @@
   </dialog>
 
   <!-- MODAL: PINOUT -->
-  <dialog :open="!!pinoutModal" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="!!pinoutModal" @cancel.prevent="closePinoutModal()" @click="closeModalOnBackdrop($event, 'pinout')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div v-if="pinoutModal" class="modal-box bg-brand-card border border-brand-border p-5 sm:p-6 rounded-2xl max-w-lg w-full mx-auto shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-brand-border pb-3">
         <div>
           <span class="text-xs font-oswald uppercase font-bold text-brand-red tracking-wider">{{ pinoutModal.device_id }}</span>
           <h3 class="font-oswald text-lg font-bold text-white uppercase">{{ pinoutModal.name }}</h3>
         </div>
-        <button @click="pinoutModal = null" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button @click="closePinoutModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <div class="bg-rose-500/10 border border-brand-red/30 rounded-xl p-3.5 text-rose-300">
@@ -2747,13 +2768,13 @@
       </div>
 
       <div class="modal-action mt-4">
-        <button @click="pinoutModal = null" class="btn btn-sm btn-block bg-white/10 text-white border-none rounded-xl font-oswald uppercase font-bold">Đóng</button>
+        <button @click="closePinoutModal()" class="btn btn-sm btn-block bg-white/10 text-white border-none rounded-xl font-oswald uppercase font-bold">Đóng</button>
       </div>
     </div>
   </dialog>
 
   <!-- MODAL: HISTORY LOG -->
-  <dialog :open="!!historyModal" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="!!historyModal" @cancel.prevent="closeHistoryModal()" @click="closeModalOnBackdrop($event, 'history')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div v-if="historyModal" class="modal-box bg-brand-card border border-brand-border p-5 sm:p-6 rounded-2xl max-w-md w-full mx-auto shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-brand-border pb-3">
         <div>
@@ -2763,7 +2784,7 @@
           </h3>
           <p class="text-xs text-brand-grayText truncate max-w-[280px]">{{ historyModal.name }}</p>
         </div>
-        <button @click="historyModal = null" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button @click="closeHistoryModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <div class="space-y-3 max-h-96 overflow-y-auto pr-1">
@@ -2789,13 +2810,13 @@
       </div>
 
       <div class="modal-action mt-2">
-        <button @click="historyModal = null" class="btn btn-sm btn-block bg-white/10 text-white border-none rounded-xl font-oswald uppercase font-bold">Đóng</button>
+        <button @click="closeHistoryModal()" class="btn btn-sm btn-block bg-white/10 text-white border-none rounded-xl font-oswald uppercase font-bold">Đóng</button>
       </div>
     </div>
   </dialog>
 
   <!-- MODAL: TRANSACTION (MƯỢN/TRẢ) -->
-  <dialog :open="!!txModal" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="!!txModal" @cancel.prevent="closeTxModal()" @click="closeModalOnBackdrop($event, 'tx')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div v-if="txModal" class="modal-box bg-brand-card border border-brand-border p-5 sm:p-6 rounded-2xl max-w-md w-full mx-auto shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-brand-border pb-3">
         <div>
@@ -2897,7 +2918,7 @@
     </div>
   </dialog>
 
-  <dialog :open="!!resourceDialog" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="!!resourceDialog" @cancel.prevent="closeResourceDialog()" @click="closeModalOnBackdrop($event, 'resource')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <form v-if="resourceDialog" @submit.prevent="submitResourceDialog" class="modal-box bg-brand-card border border-brand-border rounded-2xl p-5 max-w-lg text-sm space-y-4">
       <div class="flex justify-between items-start gap-3"><div><h2 class="text-xl font-bold text-white">{{ resourceDialogTitle }}</h2><p class="mt-1 text-slate-300">{{ resourceDialog.device.name }}</p></div><button type="button" @click="closeResourceDialog" :disabled="resourceBusy" aria-label="Đóng" class="btn btn-sm bg-white/10 text-white">Đóng</button></div>
       <p v-if="resourceDialog.record && resourceDialog.kind === 'return'" class="text-amber-300">Phiếu này còn giữ {{ resourceDialog.record.outstanding }} chiếc. Có thể trả từng phần.</p>
@@ -2935,14 +2956,14 @@
   </dialog>
 
   <!-- MODAL: ADD/EDIT DEVICE -->
-  <dialog :open="showDeviceEditModal" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="showDeviceEditModal" @cancel.prevent="closeDeviceEditModal()" @click="closeModalOnBackdrop($event, 'deviceEdit')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div class="modal-box bg-brand-card border border-brand-border p-6 rounded-2xl max-w-xl w-full mx-auto shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-brand-border pb-3">
         <h3 class="font-oswald text-base sm:text-lg font-bold text-white uppercase flex items-center space-x-2">
           <i class="fa-solid fa-microchip text-brand-red"></i>
           <span>{{ isEditingExistingDevice ? 'Chỉnh Sửa Thiết Bị & Tài Liệu' : 'Thêm Thiết Bị Mới Vào Kho' }}</span>
         </h3>
-        <button @click="showDeviceEditModal = false" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button @click="closeDeviceEditModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <!-- Quick Guide Accordion for New Staff -->
@@ -3128,7 +3149,7 @@
       </div>
 
       <div class="modal-action mt-4 flex items-center justify-between">
-        <button @click="showDeviceEditModal = false" class="btn btn-sm btn-ghost text-brand-grayText font-oswald uppercase">Hủy</button>
+        <button @click="closeDeviceEditModal()" class="btn btn-sm btn-ghost text-brand-grayText font-oswald uppercase">Hủy</button>
         <button @click="saveDeviceAsAdmin" :disabled="isSavingDevice" class="btn-red-cta px-5 py-2 rounded-xl font-oswald uppercase font-bold text-xs flex items-center space-x-1.5 shadow-lg">
           <i v-if="isSavingDevice" class="fa-solid fa-spinner fa-spin"></i>
           <span>{{ isSavingDevice ? (savingDeviceStatus || 'Đang lưu...') : 'Lưu Thiết Bị & Tài Liệu' }}</span>
@@ -3138,14 +3159,14 @@
   </dialog>
 
   <!-- MODAL: SETTINGS -->
-  <dialog :open="showSettingsModal" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="showSettingsModal" @cancel.prevent="closeSettingsModal()" @click="closeModalOnBackdrop($event, 'settings')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div class="modal-box bg-brand-card border border-brand-border p-6 rounded-2xl max-w-sm w-full mx-auto shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-brand-border pb-3">
         <h3 class="font-oswald text-base font-bold text-white uppercase flex items-center space-x-2">
           <i class="fa-solid fa-sliders text-brand-red"></i>
           <span>Cấu Hình API Google Apps Script</span>
         </h3>
-        <button @click="showSettingsModal = false" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button @click="closeSettingsModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <div class="space-y-3">
@@ -3173,7 +3194,7 @@
   </dialog>
 
   <!-- MODAL: ADMIN CUSTODY & BORROW/RETURN -->
-  <dialog :open="!!adminCustodyDevice" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+  <dialog :open="!!adminCustodyDevice" @cancel.prevent="closeAdminCustodyModal()" @click="closeModalOnBackdrop($event, 'custody')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
     <div v-if="adminCustodyDevice" class="modal-box bg-brand-card border border-brand-border p-5 rounded-2xl max-w-2xl w-full mx-auto shadow-2xl space-y-4 text-sm">
       <div class="flex items-start justify-between gap-3 border-b border-brand-border pb-3">
         <div>
@@ -3382,6 +3403,129 @@ function loadSavedStaff() {
   } catch { return null; }
 }
 
+const NAV_RUNTIME = new WeakMap();
+function getNavRuntime(vm) {
+  let rt = NAV_RUNTIME.get(vm);
+  if (!rt) {
+    rt = {
+      initialized: false,
+      stack: [],
+      cursor: -1,
+      pushedDepth: 0,
+      seq: 0,
+      applyingPop: false,
+      pendingBacks: 0,
+      pendingBackTimer: null,
+      queuedAfterBack: null,
+      lastSnapshot: null,
+      pendingHashModal: null,
+      popListener: null,
+      keyListener: null,
+      clockTimer: null
+    };
+    NAV_RUNTIME.set(vm, rt);
+  }
+  return rt;
+}
+
+function serializeNavHash(state, modal) {
+  const params = new URLSearchParams();
+  let path = '#showroom';
+  if (state.view === 'SHOWROOM') {
+    path = state.studentGuide ? '#showroom/guide' : '#showroom';
+    if (state.statusFilter && state.statusFilter !== 'ALL') params.set('status', state.statusFilter);
+    if (state.category && state.category !== 'Tất cả') params.set('cat', state.category);
+  } else if (state.view === 'RESOURCES') {
+    const tab = (state.resourceTab || 'AGENDA').toLowerCase();
+    path = '#resources/' + tab;
+    if (tab === 'agenda') {
+      if (state.agendaDeviceId) params.set('device', state.agendaDeviceId);
+      if (state.agendaFilter && state.agendaFilter !== 'all') params.set('filter', state.agendaFilter);
+      if (state.selectedBookingId) params.set('booking', state.selectedBookingId);
+    } else if (tab === 'loans') {
+      if (state.loansDeviceId) params.set('device', state.loansDeviceId);
+      if (state.onlyMyLoans === false) params.set('mine', '0');
+    }
+  } else if (state.view === 'INSPECTOR') {
+    path = state.qcGuide ? '#inspector/guide' : '#inspector';
+    if (state.auditFilter && state.auditFilter !== 'ALL') params.set('filter', state.auditFilter);
+  } else if (state.view === 'ADMIN') {
+    path = '#admin/' + (state.adminSubTab || 'DEVICES').toLowerCase();
+  }
+  if (modal) {
+    params.set('modal', modal.type);
+    if (modal.deviceId) params.set('device', modal.deviceId);
+    if (modal.kind) params.set('kind', modal.kind);
+    if (modal.loanId) params.set('loan', modal.loanId);
+    if (modal.loanAction) params.set('act', modal.loanAction);
+  }
+  const qs = params.toString();
+  return qs ? path + '?' + qs : path;
+}
+
+function parseHashRoute(rawHash) {
+  const clean = String(rawHash || '').replace(/^#/, '');
+  const qIdx = clean.indexOf('?');
+  const pathPart = (qIdx >= 0 ? clean.slice(0, qIdx) : clean).replace(/^\/+|\/+$/g, '');
+  const params = new URLSearchParams(qIdx >= 0 ? clean.slice(qIdx + 1) : '');
+  const segs = pathPart ? pathPart.split('/').map(s => s.toLowerCase()) : [];
+  const root = segs[0] || 'showroom';
+  const sub = segs[1] || '';
+
+  const state = {
+    view: 'SHOWROOM',
+    statusFilter: 'ALL',
+    category: 'Tất cả',
+    studentGuide: false,
+    resourceTab: 'AGENDA',
+    selectedBookingId: '',
+    agendaDeviceId: '',
+    agendaFilter: 'all',
+    loansDeviceId: '',
+    onlyMyLoans: true,
+    auditFilter: 'ALL',
+    qcGuide: false,
+    adminSubTab: 'DEVICES'
+  };
+
+  if (root === 'resources') {
+    state.view = 'RESOURCES';
+    if (['agenda', 'loans', 'qc'].includes(sub)) state.resourceTab = sub.toUpperCase();
+    if (state.resourceTab === 'AGENDA') {
+      state.agendaDeviceId = params.get('device') || '';
+      const af = params.get('filter') || 'all';
+      if (['all', 'mine', 'pending'].includes(af)) state.agendaFilter = af;
+      state.selectedBookingId = params.get('booking') || '';
+    } else if (state.resourceTab === 'LOANS') {
+      state.loansDeviceId = params.get('device') || '';
+      if (params.get('mine') === '0') state.onlyMyLoans = false;
+    }
+  } else if (root === 'inspector') {
+    state.view = 'INSPECTOR';
+    state.qcGuide = sub === 'guide';
+    const f = (params.get('filter') || 'ALL').toUpperCase();
+    if (['ALL', 'PENDING', 'PASSED', 'FAILED'].includes(f)) state.auditFilter = f;
+  } else if (root === 'admin') {
+    state.view = 'ADMIN';
+    const tabMap = { devices: 'DEVICES', logs: 'LOGS', students: 'STUDENTS', settings: 'SETTINGS', guide: 'GUIDE' };
+    state.adminSubTab = tabMap[sub] || 'DEVICES';
+  } else {
+    state.view = 'SHOWROOM';
+    state.studentGuide = sub === 'guide';
+    const st = (params.get('status') || 'ALL').toUpperCase();
+    if (['ALL', 'MY_HOLDING', 'IN_STOCK', 'FAULTY'].includes(st)) state.statusFilter = st;
+    if (params.get('cat')) state.category = params.get('cat');
+  }
+
+  let modal = null;
+  const modalType = params.get('modal');
+  if (modalType === 'pinout' || modalType === 'history') {
+    const devId = params.get('device') || '';
+    if (devId) modal = { type: modalType, deviceId: devId };
+  }
+  return { state, modal };
+}
+
 createApp({
   data() {
     return {
@@ -3497,7 +3641,11 @@ createApp({
       isSubmitting: false,
 
       toastMessage: '',
-      toastType: 'info'
+      toastType: 'info',
+
+      // Navigation & History UI indicators
+      navDepth: 0,
+      navPrevLabel: ''
     };
   },
   computed: {
@@ -3683,11 +3831,160 @@ createApp({
       if (!this.photoBase64) return false;
       if (this.txType === 'Trả về kho' && !this.returnCondition) return false;
       return true;
+    },
+    activeModalSnapshot() {
+      if (this.showStaffLoginModal) return { type: 'login' };
+      if (this.showPasswordModal) return { type: 'password' };
+      if (this.showSettingsModal) return { type: 'settings' };
+      if (this.adminCustodyDevice) {
+        return {
+          type: 'custody',
+          deviceId: this.adminCustodyDevice.device_id,
+          loanId: this.adminLoanAction ? this.adminLoanAction.loan_id : '',
+          loanAction: this.adminLoanAction ? this.adminLoanAction.type : ''
+        };
+      }
+      if (this.showDeviceEditModal) {
+        return {
+          type: 'deviceEdit',
+          mode: this.isEditingExistingDevice ? 'edit' : 'add',
+          deviceId: this.isEditingExistingDevice ? this.deviceForm.device_id : ''
+        };
+      }
+      if (this.resourceDialog) {
+        return {
+          type: 'resource',
+          kind: this.resourceDialog.kind,
+          deviceId: this.resourceDialog.device ? this.resourceDialog.device.device_id : '',
+          recordId: this.resourceDialog.record ? (this.resourceDialog.record.loan_id || this.resourceDialog.record.booking_id || '') : ''
+        };
+      }
+      if (this.txModal) return { type: 'tx', deviceId: this.txModal.device_id, txType: this.txType };
+      if (this.historyModal) return { type: 'history', deviceId: this.historyModal.device_id };
+      if (this.pinoutModal) return { type: 'pinout', deviceId: this.pinoutModal.device_id };
+      return null;
+    },
+    hasOpenModal() {
+      return !!this.activeModalSnapshot;
+    },
+    isAnyModalBusy() {
+      return !!(this.isSubmitting || this.resourceBusy || this.isSavingDevice || this.isStaffLoggingIn || this.isChangingPassword || this.adminCustodyBusy);
+    },
+    navSnapshot() {
+      const view = this.currentViewMode || 'SHOWROOM';
+      const state = { view };
+      let label = 'Thiết bị';
+      let pagePushKey = view;
+
+      if (view === 'SHOWROOM') {
+        state.statusFilter = this.activeStatusFilter || 'ALL';
+        state.category = this.selectedCategory || 'Tất cả';
+        state.studentGuide = !!this.showStudentGuide;
+        pagePushKey = `SHOWROOM|${state.statusFilter}|${state.category}|${state.studentGuide ? 1 : 0}`;
+        label = state.studentGuide ? 'Hướng dẫn mượn trả' : 'Thiết bị';
+      } else if (view === 'RESOURCES') {
+        state.resourceTab = this.resourceTab || 'AGENDA';
+        state.selectedBookingId = state.resourceTab === 'AGENDA' ? (this.selectedBookingId || '') : '';
+        state.agendaDeviceId = this.agendaDeviceId || '';
+        state.agendaFilter = this.agendaFilter || 'all';
+        state.loansDeviceId = this.loansDeviceId || '';
+        state.onlyMyLoans = this.onlyMyLoans !== false;
+        pagePushKey = `RESOURCES|${state.resourceTab}|${state.selectedBookingId}`;
+        const tabLabels = { AGENDA: 'Lịch sử dụng', LOANS: 'Phiếu mượn số lượng', QC: 'Kiểm định số lượng' };
+        label = tabLabels[state.resourceTab] || 'Lịch & phiếu mượn';
+        if (state.selectedBookingId) label += ' · Chi tiết lịch';
+      } else if (view === 'INSPECTOR') {
+        state.auditFilter = this.auditFilter || 'ALL';
+        state.qcGuide = !!this.showQcGuide;
+        pagePushKey = `INSPECTOR|${state.auditFilter}|${state.qcGuide ? 1 : 0}`;
+        label = state.qcGuide ? 'Kiểm định · Hướng dẫn' : 'Kiểm định';
+      } else if (view === 'ADMIN') {
+        state.adminSubTab = this.adminSubTab || 'DEVICES';
+        pagePushKey = `ADMIN|${state.adminSubTab}`;
+        const adminLabels = {
+          DEVICES: 'Quản trị · Thiết bị',
+          LOGS: 'Quản trị · Nhật ký',
+          STUDENTS: 'Quản trị · Sinh viên',
+          SETTINGS: 'Quản trị · Cài đặt',
+          GUIDE: 'Quản trị · Hướng dẫn'
+        };
+        label = adminLabels[state.adminSubTab] || 'Quản trị';
+      }
+
+      const modal = this.activeModalSnapshot;
+      const modalPushKey = modal ? JSON.stringify({
+        type: modal.type,
+        deviceId: modal.deviceId || '',
+        kind: modal.kind || '',
+        loanId: modal.loanId || '',
+        hasAction: modal.loanAction ? 1 : 0
+      }) : '';
+      const pushKey = `${pagePushKey}|${modalPushKey}`;
+      const key = `${pushKey}|${JSON.stringify(state)}|${modal ? (modal.loanAction || '') : ''}`;
+      const url = serializeNavHash(state, modal);
+      const isRootShowroom = view === 'SHOWROOM' && !state.studentGuide && state.statusFilter === 'ALL' && state.category === 'Tất cả' && !modal;
+      const title = isRootShowroom ? 'ROAB LAB - Hệ Thống Quản Lý Thiết Bị' : `${label} · ROAB LAB`;
+
+      return { key, pushKey, pagePushKey, url, label, title, state, modal };
+    },
+    navKey() {
+      return this.navSnapshot.key;
+    },
+    showBackBar() {
+      return this.currentViewMode !== 'SHOWROOM' || this.showStudentGuide;
+    },
+    navBackButtonLabel() {
+      return this.navPrevLabel ? 'Quay lại: ' + this.navPrevLabel : 'Quay lại';
+    },
+    navBreadcrumbs() {
+      const crumbs = [];
+      if (this.currentViewMode === 'SHOWROOM') {
+        if (this.showStudentGuide) crumbs.push({ label: 'Hướng dẫn mượn trả' });
+      } else if (this.currentViewMode === 'RESOURCES') {
+        const tabLabels = { AGENDA: 'Lịch sử dụng', LOANS: 'Phiếu mượn số lượng', QC: 'Kiểm định số lượng' };
+        crumbs.push({ label: tabLabels[this.resourceTab] || 'Lịch & phiếu mượn', onClick: this.selectedBookingId ? () => { this.selectedBookingId = ''; } : null });
+        if (this.resourceTab === 'AGENDA' && this.agendaDeviceId) {
+          crumbs.push({ label: this.deviceName(this.agendaDeviceId) });
+        }
+        if (this.selectedBookingId) crumbs.push({ label: 'Chi tiết lịch' });
+      } else if (this.currentViewMode === 'INSPECTOR') {
+        crumbs.push({ label: 'Kiểm định', onClick: this.showQcGuide ? () => { this.showQcGuide = false; } : null });
+        if (this.showQcGuide) crumbs.push({ label: 'Hướng dẫn QC' });
+      } else if (this.currentViewMode === 'ADMIN') {
+        const adminLabels = { DEVICES: 'Thiết bị', LOGS: 'Nhật ký', STUDENTS: 'Sinh viên', SETTINGS: 'Cài đặt', GUIDE: 'Hướng dẫn' };
+        crumbs.push({ label: 'Quản trị', onClick: this.adminSubTab !== 'DEVICES' ? () => { this.adminSubTab = 'DEVICES'; } : null });
+        crumbs.push({ label: adminLabels[this.adminSubTab] || this.adminSubTab });
+      }
+      return crumbs;
+    }
+  },
+  watch: {
+    navKey() {
+      this.onNavSnapshotChange(this.navSnapshot);
+    },
+    hasOpenModal(open) {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.style.overflow = open ? 'hidden' : '';
+      }
     }
   },
   mounted() {
+    this.initNavigation();
     this.fetchData();
-    setInterval(() => { this.resourceClock = Date.now(); }, 30000);
+    const rt = getNavRuntime(this);
+    rt.clockTimer = setInterval(() => { this.resourceClock = Date.now(); }, 30000);
+  },
+  beforeUnmount() {
+    const rt = getNavRuntime(this);
+    if (typeof window !== 'undefined') {
+      if (rt.popListener) window.removeEventListener('popstate', rt.popListener);
+      if (rt.keyListener) window.removeEventListener('keydown', rt.keyListener);
+    }
+    if (rt.clockTimer) clearInterval(rt.clockTimer);
+    if (rt.pendingBackTimer) clearTimeout(rt.pendingBackTimer);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.style.overflow = '';
+    }
   },
   methods: {
     parseResourceLocalTime(value) {
@@ -4019,14 +4316,14 @@ createApp({
     enterInspectionMode() {
       if (!this.canEditDevices) { this.openStaffLoginModal(); return; }
       this.currentViewMode = 'INSPECTOR';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     enterAdminMode() {
       if (!this.adminUser || this.adminUser.role !== 'ADMIN') { this.openStaffLoginModal(); return; }
       this.currentViewMode = 'ADMIN';
       this.adminSubTab = 'DEVICES';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
 
@@ -4037,7 +4334,8 @@ createApp({
       this.passwordError = '';
       this.showPasswordModal = true;
     },
-    closePasswordModal() {
+    closePasswordModal(force = false) {
+      if (!force && this.isChangingPassword) return;
       this.showPasswordModal = false;
       this.passwordForm = { target_id: '', admin_pin: '', new_pin: '', confirm_pin: '' };
       this.passwordError = '';
@@ -4060,7 +4358,7 @@ createApp({
         });
         const result = await res.json();
         if (!result.success) { this.passwordError = result.message || 'Không thể đổi mật khẩu.'; return; }
-        this.closePasswordModal();
+        this.closePasswordModal(true);
         this.showToast(result.message, 'success');
       } catch (error) {
         this.passwordError = 'Lỗi kết nối. Kiểm tra đăng nhập bằng mật khẩu mới trước khi thử lại.';
@@ -4081,8 +4379,12 @@ createApp({
     openStaffLoginModalWithRole() {
       this.openStaffLoginModal();
     },
+    closeStaffLoginModal(force = false) {
+      if (!force && this.isStaffLoggingIn) return;
+      this.showStaffLoginModal = false;
+    },
     closeStaffLoginOnBackdrop(event) {
-      if (event.target === event.currentTarget) this.showStaffLoginModal = false;
+      if (event.target === event.currentTarget) this.closeStaffLoginModal();
     },
     async handleStaffLogin() {
       this.staffLoginError = '';
@@ -4170,6 +4472,14 @@ createApp({
       this.studentSession='';
       try {sessionStorage.removeItem('slam_student_user'); sessionStorage.removeItem('slam_student_session');} catch {}
       this.currentStudent = null;
+      this.showPasswordModal = false;
+      this.showSettingsModal = false;
+      this.showDeviceEditModal = false;
+      this.adminCustodyDevice = null;
+      this.adminLoanAction = null;
+      this.txModal = null;
+      this.resourceDialog = null;
+      this.showQcGuide = false;
       this.currentViewMode = 'SHOWROOM';
       this.showToast('Đã đăng xuất.', 'info');
     },
@@ -4198,6 +4508,16 @@ createApp({
           if (this.currentStudent) {
             const fresh = this.studentsWhitelist.find(user => String(user.user_id || '').toLowerCase() === String(this.currentStudent.user_id).toLowerCase());
             if (fresh) this.currentStudent = { ...this.currentStudent, full_name: fresh.full_name, phone: fresh.phone };
+          }
+          const rt = getNavRuntime(this);
+          if (rt.pendingHashModal) {
+            const pending = rt.pendingHashModal;
+            rt.pendingHashModal = null;
+            const targetDevice = this.deviceById(pending.deviceId);
+            if (targetDevice) {
+              if (pending.type === 'pinout') this.openPinoutModal(targetDevice);
+              else if (pending.type === 'history') this.openHistoryModal(targetDevice);
+            }
           }
         }
       } catch (err) {
@@ -4518,7 +4838,14 @@ createApp({
       this.documentImageFailed = false;
       this.pinoutModal = device;
     },
+    closePinoutModal() { this.pinoutModal = null; },
     openHistoryModal(device) { this.historyModal = device; },
+    closeHistoryModal() { this.historyModal = null; },
+    closeDeviceEditModal(force = false) {
+      if (!force && this.isSavingDevice) return;
+      this.showDeviceEditModal = false;
+    },
+    closeSettingsModal() { this.showSettingsModal = false; },
     openTxModal(device, type) {
       if (!this.currentStudent) {
         this.showToast('Đăng nhập tài khoản sinh viên trước khi mượn hoặc trả thiết bị.', 'info');
@@ -4536,7 +4863,11 @@ createApp({
       const list = device.accessories ? device.accessories.split(',').map(s => s.trim()) : [];
       list.forEach(item => { this.checkedAccessories[item] = false; });
     },
-    closeTxModal() { this.txModal = null; this.photoBase64 = null; },
+    closeTxModal(force = false) {
+      if (!force && this.isSubmitting) return;
+      this.txModal = null;
+      this.photoBase64 = null;
+    },
 
     handleCaptureImage(event) {
       const file = event.target.files[0];
@@ -4607,7 +4938,7 @@ createApp({
           const result = await res.json();
           if (result.success) {
             this.showToast(result.message || 'Thành công!', 'success');
-            this.closeTxModal();
+            this.closeTxModal(true);
             await this.fetchData();
           } else {
             if (/Phiên|đăng nhập lại/.test(result.message || '') && this.currentStudent) {
@@ -4695,6 +5026,378 @@ createApp({
       } finally {
         this.isTestingApi = false;
       }
+    },
+    closeModalOnBackdrop(event, modalName) {
+      if (!event || event.target !== event.currentTarget) return;
+      if (modalName === 'login') this.closeStaffLoginModal();
+      else if (modalName === 'password') this.closePasswordModal();
+      else if (modalName === 'settings') this.closeSettingsModal();
+      else if (modalName === 'custody') this.closeAdminCustodyModal();
+      else if (modalName === 'deviceEdit') this.closeDeviceEditModal();
+      else if (modalName === 'resource') { if (!this.resourceRetryPending) this.closeResourceDialog(); }
+      else if (modalName === 'tx') { if (!this.photoBase64) this.closeTxModal(); }
+      else if (modalName === 'history') this.closeHistoryModal();
+      else if (modalName === 'pinout') this.closePinoutModal();
+    },
+    syncNavIndicators() {
+      const rt = getNavRuntime(this);
+      this.navDepth = Math.max(0, rt.cursor);
+      this.navPrevLabel = rt.cursor > 0 && rt.stack[rt.cursor - 1] ? rt.stack[rt.cursor - 1].label : '';
+    },
+    initNavigation() {
+      const rt = getNavRuntime(this);
+      if (rt.initialized) return;
+      const rawHash = typeof window !== 'undefined' && window.location ? window.location.hash : '';
+      if (rawHash) {
+        const parsed = parseHashRoute(rawHash);
+        const s = parsed.state;
+        if (s.view === 'ADMIN' && !this.isAdmin) {
+          s.view = 'SHOWROOM';
+        } else if (s.view === 'INSPECTOR' && !this.canEditDevices) {
+          s.view = 'SHOWROOM';
+        } else if (s.view === 'RESOURCES' && s.resourceTab === 'QC' && !this.canEditDevices) {
+          s.resourceTab = 'AGENDA';
+        }
+        this.currentViewMode = s.view;
+        if (s.view === 'SHOWROOM') {
+          this.activeStatusFilter = s.statusFilter;
+          this.selectedCategory = s.category;
+          this.showStudentGuide = s.studentGuide;
+        } else if (s.view === 'RESOURCES') {
+          this.resourceTab = s.resourceTab;
+          this.selectedBookingId = s.selectedBookingId;
+          this.agendaDeviceId = s.agendaDeviceId;
+          this.agendaFilter = s.agendaFilter;
+          this.loansDeviceId = s.loansDeviceId;
+          this.onlyMyLoans = s.onlyMyLoans;
+        } else if (s.view === 'INSPECTOR') {
+          this.auditFilter = s.auditFilter;
+          this.showQcGuide = s.qcGuide;
+        } else if (s.view === 'ADMIN') {
+          this.adminSubTab = s.adminSubTab;
+        }
+        if (parsed.modal) rt.pendingHashModal = parsed.modal;
+      }
+
+      const snap = this.navSnapshot;
+      const entry0 = { ...snap, seq: ++rt.seq, scrollY: 0 };
+      rt.stack = [entry0];
+      rt.cursor = 0;
+      rt.pushedDepth = 0;
+      rt.lastSnapshot = snap;
+      rt.initialized = true;
+      this.syncNavIndicators();
+
+      if (typeof document !== 'undefined') document.title = snap.title;
+      if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+        const initialUrl = rawHash ? snap.url : undefined;
+        window.history.replaceState({ __roabNav: true, seq: entry0.seq, state: entry0.state, modal: entry0.modal }, '', initialUrl);
+      }
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        rt.popListener = (e) => this.onPopState(e);
+        rt.keyListener = (e) => this.onKeyDown(e);
+        window.addEventListener('popstate', rt.popListener);
+        window.addEventListener('keydown', rt.keyListener);
+      }
+    },
+    onNavSnapshotChange(next) {
+      const rt = getNavRuntime(this);
+      if (!rt.initialized || rt.applyingPop) return;
+      if (rt.pendingBacks > 0) {
+        rt.queuedAfterBack = next;
+        return;
+      }
+      const prev = rt.lastSnapshot;
+      if (prev && prev.key === next.key) return;
+
+      if (rt.stack[rt.cursor] && prev && !prev.modal && typeof window !== 'undefined') {
+        rt.stack[rt.cursor].scrollY = Number(window.scrollY || 0);
+      }
+
+      const replaceOnly =
+        (prev && next.pushKey === prev.pushKey) ||
+        (prev && prev.modal && !next.modal && (next.pagePushKey !== prev.pagePushKey || rt.cursor === 0 || (rt.stack[rt.cursor - 1] && rt.stack[rt.cursor - 1].key !== next.key))) ||
+        (prev && prev.modal && next.modal && prev.modal.type !== next.modal.type) ||
+        (prev && prev.modal && next.modal && prev.modal.type === 'custody' && next.modal.type === 'custody' && prev.modal.loanAction && next.modal.loanAction && prev.modal.loanAction !== next.modal.loanAction) ||
+        (!prev?.modal && !next.modal && rt.cursor === 0 && prev && prev.pagePushKey !== next.pagePushKey && (
+          (prev.state.view === 'SHOWROOM' && prev.state.studentGuide && !next.state.studentGuide && next.state.view === 'SHOWROOM') ||
+          (prev.state.view === 'RESOURCES' && prev.state.selectedBookingId && !next.state.selectedBookingId && next.state.view === 'RESOURCES') ||
+          (prev.state.view === 'INSPECTOR' && prev.state.qcGuide && !next.state.qcGuide && next.state.view === 'INSPECTOR')
+        ));
+
+      const popPrevious = !replaceOnly && rt.cursor > 0 && rt.stack[rt.cursor - 1] && rt.stack[rt.cursor - 1].key === next.key;
+
+      if (popPrevious) {
+        rt.cursor--;
+        rt.lastSnapshot = next;
+        this.syncNavIndicators();
+        if (typeof document !== 'undefined') document.title = next.title;
+        if (typeof window !== 'undefined' && window.history && window.history.back && rt.pushedDepth > 0) {
+          rt.pushedDepth--;
+          rt.pendingBacks++;
+          if (rt.pendingBackTimer) clearTimeout(rt.pendingBackTimer);
+          rt.pendingBackTimer = setTimeout(() => {
+            if (rt.pendingBacks > 0) {
+              rt.pendingBacks = 0;
+              rt.pendingBackTimer = null;
+              if (rt.queuedAfterBack) {
+                const q = rt.queuedAfterBack;
+                rt.queuedAfterBack = null;
+                this.onNavSnapshotChange(q);
+              }
+            }
+          }, 250);
+          window.history.back();
+        } else if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+          const cur = rt.stack[rt.cursor];
+          window.history.replaceState({ __roabNav: true, seq: cur.seq, state: cur.state, modal: cur.modal }, '', cur.url);
+        }
+        return;
+      }
+
+      if (replaceOnly) {
+        const curSeq = rt.stack[rt.cursor] ? rt.stack[rt.cursor].seq : ++rt.seq;
+        const curScroll = rt.stack[rt.cursor] ? rt.stack[rt.cursor].scrollY : 0;
+        const updated = { ...next, seq: curSeq, scrollY: curScroll };
+        rt.stack[rt.cursor] = updated;
+        rt.lastSnapshot = next;
+        this.syncNavIndicators();
+        if (typeof document !== 'undefined') document.title = next.title;
+        if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+          window.history.replaceState({ __roabNav: true, seq: updated.seq, state: updated.state, modal: updated.modal }, '', updated.url);
+        }
+        return;
+      }
+
+      rt.stack = rt.stack.slice(0, rt.cursor + 1);
+      const entry = { ...next, seq: ++rt.seq, scrollY: 0 };
+      rt.stack.push(entry);
+      rt.cursor = rt.stack.length - 1;
+      rt.pushedDepth++;
+      rt.lastSnapshot = next;
+      this.syncNavIndicators();
+      if (typeof document !== 'undefined') document.title = next.title;
+      if (typeof window !== 'undefined' && window.history && window.history.pushState) {
+        window.history.pushState({ __roabNav: true, seq: entry.seq, state: entry.state, modal: entry.modal }, '', entry.url);
+      }
+      if (prev && next.pagePushKey !== prev.pagePushKey && !next.modal && typeof window !== 'undefined' && window.scrollTo) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    onPopState(event) {
+      const rt = getNavRuntime(this);
+      if (rt.pendingBacks > 0) {
+        rt.pendingBacks--;
+        if (rt.pendingBacks === 0 && rt.pendingBackTimer) {
+          clearTimeout(rt.pendingBackTimer);
+          rt.pendingBackTimer = null;
+        }
+        if (rt.pendingBacks === 0 && rt.queuedAfterBack) {
+          const queued = rt.queuedAfterBack;
+          rt.queuedAfterBack = null;
+          this.onNavSnapshotChange(queued);
+        } else if (rt.stack[rt.cursor] && typeof document !== 'undefined') {
+          document.title = rt.stack[rt.cursor].title;
+        }
+        return;
+      }
+
+      if (this.isAnyModalBusy || this.resourceRetryPending) {
+        const cur = rt.stack[rt.cursor];
+        if (cur && typeof window !== 'undefined' && window.history && window.history.pushState) {
+          window.history.pushState({ __roabNav: true, seq: cur.seq, state: cur.state, modal: cur.modal }, '', cur.url);
+        }
+        this.showToast(
+          this.resourceRetryPending
+            ? 'Đang chờ xác nhận kết quả gửi lại. Bấm Đóng nếu bạn muốn hủy.'
+            : 'Đang xử lý giao dịch, vui lòng đợi hoàn tất trước khi quay lại.',
+          'info'
+        );
+        return;
+      }
+
+      let target = null;
+      let targetIdx = -1;
+      let direction = 'back';
+      if (event && event.state && event.state.__roabNav) {
+        targetIdx = rt.stack.findIndex(item => item.seq === event.state.seq);
+        if (targetIdx >= 0) {
+          direction = targetIdx <= rt.cursor ? 'back' : 'forward';
+          target = rt.stack[targetIdx];
+        } else {
+          target = { state: event.state.state, modal: event.state.modal || null, scrollY: 0 };
+        }
+      } else {
+        const rawHash = typeof window !== 'undefined' && window.location ? window.location.hash : '';
+        const parsed = parseHashRoute(rawHash);
+        target = { state: parsed.state, modal: parsed.modal, scrollY: 0 };
+      }
+
+      this.applyHistoryState(target, direction, targetIdx);
+    },
+    applyHistoryState(target, direction = 'back', targetIdx = -1) {
+      const rt = getNavRuntime(this);
+      rt.applyingPop = true;
+
+      const s = { ...(target.state || { view: 'SHOWROOM' }) };
+      let unauthorized = false;
+      if (s.view === 'ADMIN' && !this.isAdmin) { s.view = 'SHOWROOM'; unauthorized = true; }
+      else if (s.view === 'INSPECTOR' && !this.canEditDevices) { s.view = 'SHOWROOM'; unauthorized = true; }
+      else if (s.view === 'RESOURCES' && s.resourceTab === 'QC' && !this.canEditDevices) { s.resourceTab = 'AGENDA'; unauthorized = true; }
+
+      this.currentViewMode = s.view || 'SHOWROOM';
+      if (this.currentViewMode === 'SHOWROOM') {
+        this.activeStatusFilter = s.statusFilter || 'ALL';
+        this.selectedCategory = s.category || 'Tất cả';
+        this.showStudentGuide = !!s.studentGuide;
+      } else if (this.currentViewMode === 'RESOURCES') {
+        this.resourceTab = s.resourceTab || 'AGENDA';
+        this.selectedBookingId = s.selectedBookingId || '';
+        if (s.agendaDeviceId !== undefined) this.agendaDeviceId = s.agendaDeviceId;
+        if (s.agendaFilter !== undefined) this.agendaFilter = s.agendaFilter;
+        if (s.loansDeviceId !== undefined) this.loansDeviceId = s.loansDeviceId;
+        if (s.onlyMyLoans !== undefined) this.onlyMyLoans = s.onlyMyLoans;
+      } else if (this.currentViewMode === 'INSPECTOR') {
+        this.auditFilter = s.auditFilter || 'ALL';
+        this.showQcGuide = !!s.qcGuide;
+      } else if (this.currentViewMode === 'ADMIN') {
+        this.adminSubTab = s.adminSubTab || 'DEVICES';
+      }
+
+      // Close all modals first, then restore if applicable
+      const m = unauthorized ? null : (target.modal || null);
+      const canRestoreModal = m && (direction === 'back' || m.type === 'pinout' || m.type === 'history' || (m.type === 'login' && !this.adminUser && !this.currentStudent));
+
+      if (!canRestoreModal || m.type !== 'login') this.showStaffLoginModal = false;
+      if (!canRestoreModal || m.type !== 'password') this.showPasswordModal = false;
+      if (!canRestoreModal || m.type !== 'settings') this.showSettingsModal = false;
+      if (!canRestoreModal || m.type !== 'deviceEdit') this.showDeviceEditModal = false;
+      if (!canRestoreModal || m.type !== 'resource') this.resourceDialog = null;
+      if (!canRestoreModal || m.type !== 'tx') { this.txModal = null; this.photoBase64 = null; }
+      if (!canRestoreModal || m.type !== 'history') this.historyModal = null;
+      if (!canRestoreModal || m.type !== 'pinout') this.pinoutModal = null;
+      if (!canRestoreModal || m.type !== 'custody') { this.adminCustodyDevice = null; this.adminLoanAction = null; }
+
+      if (canRestoreModal) {
+        if (m.type === 'pinout') {
+          const d = this.deviceById(m.deviceId);
+          if (d) this.pinoutModal = d;
+        } else if (m.type === 'history') {
+          const d = this.deviceById(m.deviceId);
+          if (d) this.historyModal = d;
+        } else if (m.type === 'login') {
+          this.showStaffLoginModal = true;
+        } else if (m.type === 'custody') {
+          const d = this.deviceById(m.deviceId);
+          if (d && this.isAdmin) {
+            this.adminCustodyDevice = d;
+            if (!m.loanAction) this.adminLoanAction = null;
+          }
+        }
+      }
+
+      if (targetIdx >= 0) {
+        rt.cursor = targetIdx;
+      } else {
+        const snap = this.navSnapshot;
+        const entry = { ...snap, seq: ++rt.seq, scrollY: 0 };
+        rt.stack = [entry];
+        rt.cursor = 0;
+      }
+      rt.pushedDepth = Math.max(0, rt.cursor);
+      const currentSnap = this.navSnapshot;
+      rt.lastSnapshot = currentSnap;
+      this.syncNavIndicators();
+      if (typeof document !== 'undefined') document.title = currentSnap.title;
+
+      if (unauthorized) {
+        this.showToast('Phiên làm việc đã thay đổi, đã quay về danh mục thiết bị.', 'info');
+        if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+          const cur = rt.stack[rt.cursor];
+          window.history.replaceState({ __roabNav: true, seq: cur.seq, state: currentSnap.state, modal: currentSnap.modal }, '', currentSnap.url);
+        }
+      }
+
+      const restoreScroll = !canRestoreModal && typeof target.scrollY === 'number' ? target.scrollY : null;
+      const finish = () => {
+        rt.applyingPop = false;
+        if (restoreScroll !== null && typeof window !== 'undefined' && window.scrollTo) {
+          window.scrollTo({ top: restoreScroll, behavior: 'auto' });
+        }
+      };
+      if (typeof this.$nextTick === 'function') this.$nextTick(finish);
+      else finish();
+    },
+    onKeyDown(event) {
+      if (!event || event.key !== 'Escape') return;
+      if (this.isAnyModalBusy) return;
+      if (this.showStaffLoginModal) { this.closeStaffLoginModal(); return; }
+      if (this.showPasswordModal) { this.closePasswordModal(); return; }
+      if (this.showSettingsModal) { this.closeSettingsModal(); return; }
+      if (this.adminCustodyDevice) {
+        if (this.adminLoanAction) { this.adminLoanAction = null; return; }
+        this.closeAdminCustodyModal();
+        return;
+      }
+      if (this.showDeviceEditModal) { this.closeDeviceEditModal(); return; }
+      if (this.resourceDialog) { this.closeResourceDialog(); return; }
+      if (this.txModal) { this.closeTxModal(); return; }
+      if (this.historyModal) { this.closeHistoryModal(); return; }
+      if (this.pinoutModal) { this.closePinoutModal(); return; }
+      if (this.currentViewMode === 'RESOURCES' && this.selectedBookingId) { this.selectedBookingId = ''; return; }
+      if (this.currentViewMode === 'SHOWROOM' && this.showStudentGuide) { this.showStudentGuide = false; return; }
+      if (this.currentViewMode === 'INSPECTOR' && this.showQcGuide) { this.showQcGuide = false; return; }
+    },
+    navigateBack() {
+      if (this.isAnyModalBusy) return;
+      if (this.showStaffLoginModal) { this.closeStaffLoginModal(); return; }
+      if (this.showPasswordModal) { this.closePasswordModal(); return; }
+      if (this.showSettingsModal) { this.closeSettingsModal(); return; }
+      if (this.adminCustodyDevice) {
+        if (this.adminLoanAction) { this.adminLoanAction = null; return; }
+        this.closeAdminCustodyModal();
+        return;
+      }
+      if (this.showDeviceEditModal) { this.closeDeviceEditModal(); return; }
+      if (this.resourceDialog) { this.closeResourceDialog(); return; }
+      if (this.txModal) { this.closeTxModal(); return; }
+      if (this.historyModal) { this.closeHistoryModal(); return; }
+      if (this.pinoutModal) { this.closePinoutModal(); return; }
+
+      const rt = getNavRuntime(this);
+      if (rt.cursor > 0 && typeof window !== 'undefined' && window.history && window.history.back && rt.pushedDepth > 0) {
+        window.history.back();
+        return;
+      }
+      if (rt.cursor > 0 && rt.stack[rt.cursor - 1]) {
+        this.applyHistoryState(rt.stack[rt.cursor - 1], 'back', rt.cursor - 1);
+        return;
+      }
+      if (this.currentViewMode === 'SHOWROOM' && this.showStudentGuide) { this.showStudentGuide = false; return; }
+      if (this.currentViewMode === 'RESOURCES' && this.resourceTab === 'AGENDA' && this.selectedBookingId) { this.selectedBookingId = ''; return; }
+      if (this.currentViewMode === 'ADMIN' && this.adminSubTab !== 'DEVICES') { this.adminSubTab = 'DEVICES'; return; }
+      if (this.currentViewMode === 'INSPECTOR' && this.showQcGuide) { this.showQcGuide = false; return; }
+      this.currentViewMode = 'SHOWROOM';
+    },
+    goHome() {
+      if (this.isAnyModalBusy) return;
+      this.showStaffLoginModal = false;
+      this.showPasswordModal = false;
+      this.showSettingsModal = false;
+      this.showDeviceEditModal = false;
+      this.adminCustodyDevice = null;
+      this.adminLoanAction = null;
+      this.resourceDialog = null;
+      this.txModal = null;
+      this.photoBase64 = null;
+      this.historyModal = null;
+      this.pinoutModal = null;
+      this.showStudentGuide = false;
+      this.selectedBookingId = '';
+      if (this.currentViewMode === 'SHOWROOM' && typeof window !== 'undefined' && window.scrollTo) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      this.currentViewMode = 'SHOWROOM';
     }
   }
 }).mount('#app');
