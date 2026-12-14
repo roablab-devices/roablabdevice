@@ -825,7 +825,8 @@ function doGet(e) {
           phone: String(userValues[i][3] || ""),
           // Users column F: Khóa (e.g. K68, K69). Keep A-E unchanged.
           cohort: String(userValues[i][5] || "").trim(),
-          role: String(userValues[i][4] || "STUDENT").toUpperCase()
+          role: String(userValues[i][4] || "STUDENT").toUpperCase(),
+          has_pin: !!String(userValues[i][1] || "").trim()
         });
       }
     }
@@ -871,10 +872,10 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
 
     // Staff roles come from a server-issued session and the current Users sheet.
-    const staffActions = ['admin_save_device', 'admin_delete_device', 'audit_transaction', 'admin_unlock', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer', 'inventory_audit_return', 'inventory_repair_return', 'booking_block'];
+    const staffActions = ['admin_save_device', 'admin_delete_device', 'audit_transaction', 'admin_unlock', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer', 'admin_save_user', 'admin_delete_user', 'inventory_audit_return', 'inventory_repair_return', 'booking_block'];
     let staff = null;
     if (staffActions.includes(action) || (action === 'booking_update' && ['approve', 'reject', 'no_show', 'repair'].includes(payload.transition)) || (action === 'booking_update' && payload.staff_session)) {
-      const roles = ['admin_delete_device', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer'].includes(action) ? ['ADMIN'] : ['ADMIN', 'INSPECTOR'];
+      const roles = ['admin_delete_device', 'admin_upgrade_schema', 'admin_update_holding', 'admin_loan_borrow', 'admin_loan_return', 'admin_loan_transfer', 'admin_save_user', 'admin_delete_user'].includes(action) ? ['ADMIN'] : ['ADMIN', 'INSPECTOR'];
       staff = inventoryStaff(ss, payload.staff_session, roles);
       payload.admin_name = staff.full_name;
       payload.inspector_name = staff.full_name;
@@ -915,7 +916,218 @@ function doPost(e) {
       setText(sheet.getRange(targets[0], 2), newPin);
       cache.put('auth_version_' + targetId, Utilities.getUuid(), 21600);
       cache.remove(key);
+      const pwLogSheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+      if (pwLogSheet) {
+        const nowStr = Utilities.formatDate(new Date(), "GMT+7", "yyyy-MM-dd HH:mm:ss");
+        appendTextRow(pwLogSheet, [
+          nowStr,
+          "ADMIN-" + Utilities.formatDate(new Date(), "GMT+7", "yyyyMMdd-HHmmss"),
+          String(admins[0][2] || adminId),
+          "[Admin] Đổi mật khẩu tài khoản",
+          String(rows[targets[0] - 1][0] || targetId),
+          "", "", "",
+          "Đặt lại mật khẩu cho tài khoản " + String(rows[targets[0] - 1][0] || targetId),
+          "", "", "Đã ghi nhận", String(admins[0][2] || adminId), "Đổi mật khẩu"
+        ]);
+      }
       return createJsonResponse({ success: true, message: "Đã đổi mật khẩu tài khoản. Lần đăng nhập tiếp theo cần dùng mật khẩu mới." });
+    }
+
+    if (action === "user_change_password") {
+      const token = payload.session || payload.staff_session;
+      const caller = inventorySessionUser(ss, token);
+      const sheet = ss.getSheetByName(CONFIG.SHEET_USERS);
+      if (!sheet) return createJsonResponse({ success: false, message: "Sheet Users không tồn tại!" });
+      const currentPin = String(payload.current_pin || "").trim();
+      const newPin = typeof payload.new_pin === "string" ? payload.new_pin : "";
+      if (!currentPin || newPin.length < 8 || newPin.length > 128 || newPin !== newPin.trim() || /[\r\n\u0000]/.test(newPin)) {
+        return createJsonResponse({ success: false, message: "Mật khẩu mới cần 8–128 ký tự, không có khoảng trắng ở đầu/cuối." });
+      }
+      if (newPin === currentPin) {
+        return createJsonResponse({ success: false, message: "Mật khẩu mới phải khác mật khẩu hiện tại." });
+      }
+      const callerKey = inventoryKey(caller.user_id);
+      const cache = CacheService.getScriptCache();
+      const attemptKey = "self_pw_attempts_" + encodeURIComponent(callerKey).slice(0, 180);
+      const attempts = Number(cache.get(attemptKey) || 0);
+      if (attempts >= 5) {
+        return createJsonResponse({ success: false, message: "Đã thử sai quá nhiều lần. Vui lòng thử lại sau 15 phút." });
+      }
+      const rows = sheet.getDataRange().getValues();
+      const matches = [];
+      for (let i = 1; i < rows.length; i++) {
+        if (inventoryKey(rows[i][0]) === callerKey) matches.push(i + 1);
+      }
+      if (matches.length !== 1) {
+        return createJsonResponse({ success: false, message: "Không tìm thấy tài khoản duy nhất." });
+      }
+      const rowIdx = matches[0];
+      if (String(rows[rowIdx - 1][1] || "").trim() !== currentPin) {
+        cache.put(attemptKey, String(attempts + 1), 900);
+        return createJsonResponse({ success: false, message: "Mật khẩu hiện tại không đúng." });
+      }
+      setText(sheet.getRange(rowIdx, 2), newPin);
+      cache.put('auth_version_' + callerKey, Utilities.getUuid(), 21600);
+      if (token) cache.remove('session_' + String(token).slice(0, 180));
+      cache.remove(attemptKey);
+      const newSession = inventorySession(caller);
+      return createJsonResponse({
+        success: true,
+        session: newSession,
+        staff_session: caller.role === 'STUDENT' ? '' : newSession,
+        message: "Đã đổi mật khẩu thành công!"
+      });
+    }
+
+    if (action === "admin_save_user") {
+      const sheet = ss.getSheetByName(CONFIG.SHEET_USERS);
+      if (!sheet) return createJsonResponse({ success: false, message: "Sheet Users không tồn tại!" });
+      const userId = String(payload.user_id || "").trim();
+      const fullName = String(payload.full_name || "").trim();
+      const phone = String(payload.phone || "").trim();
+      const cohort = String(payload.cohort || "").trim();
+      const role = String(payload.role || "STUDENT").trim().toUpperCase();
+      const pin = typeof payload.pin === "string" ? payload.pin : "";
+      const isNew = !!payload.is_new;
+
+      if (!userId || userId.length > 64 || /[\s\r\n\u0000]/.test(userId)) {
+        return createJsonResponse({ success: false, message: "Mã tài khoản không hợp lệ (1–64 ký tự, không khoảng trắng)." });
+      }
+      if (!fullName || fullName.length > 120) {
+        return createJsonResponse({ success: false, message: "Họ tên không hợp lệ (1–120 ký tự)." });
+      }
+      if (phone.length > 30 || cohort.length > 30) {
+        return createJsonResponse({ success: false, message: "Số điện thoại hoặc khóa quá dài." });
+      }
+      if (!['STUDENT', 'INSPECTOR', 'ADMIN'].includes(role)) {
+        return createJsonResponse({ success: false, message: "Vai trò không hợp lệ." });
+      }
+      if (pin !== "" && (pin.length < 8 || pin.length > 128 || pin !== pin.trim() || /[\r\n\u0000]/.test(pin))) {
+        return createJsonResponse({ success: false, message: "Mật khẩu cần 8–128 ký tự, không có khoảng trắng ở đầu/cuối." });
+      }
+
+      const rows = sheet.getDataRange().getValues();
+      const targetKey = inventoryKey(userId);
+      let existingRow = -1;
+      let adminCount = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const rId = String(rows[i][0] || "").trim();
+        if (!rId) continue;
+        if (String(rows[i][4] || "").trim().toUpperCase() === "ADMIN") adminCount++;
+        if (inventoryKey(rId) === targetKey) existingRow = i + 1;
+      }
+
+      const logSheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+      const nowStr = Utilities.formatDate(new Date(), "GMT+7", "yyyy-MM-dd HH:mm:ss");
+
+      if (isNew) {
+        if (existingRow > 0) {
+          return createJsonResponse({ success: false, message: `Mã tài khoản [${userId}] đã tồn tại!` });
+        }
+        appendTextRow(sheet, [userId, pin, fullName, phone, role, cohort]);
+        if (logSheet) {
+          appendTextRow(logSheet, [
+            nowStr, "ADMIN-" + Utilities.formatDate(new Date(), "GMT+7", "yyyyMMdd-HHmmss"),
+            staff.full_name, "[Admin] Thêm tài khoản", userId,
+            "", "", "", `Thêm tài khoản: ${fullName} (${role})`,
+            "", "", "Đã ghi nhận", staff.full_name, "Thêm tài khoản"
+          ]);
+        }
+        return createJsonResponse({ success: true, message: `Đã thêm tài khoản [${userId}] thành công!` });
+      }
+
+      if (existingRow < 0) {
+        return createJsonResponse({ success: false, message: `Không tìm thấy tài khoản [${userId}].` });
+      }
+
+      const oldRole = String(rows[existingRow - 1][4] || "STUDENT").trim().toUpperCase();
+      if (targetKey === inventoryKey(staff.user_id) && role !== "ADMIN") {
+        return createJsonResponse({ success: false, message: "Không thể tự hạ quyền tài khoản Admin đang đăng nhập." });
+      }
+      if (oldRole === "ADMIN" && role !== "ADMIN" && adminCount <= 1) {
+        return createJsonResponse({ success: false, message: "Không thể hạ quyền Admin cuối cùng của hệ thống." });
+      }
+
+      setText(sheet.getRange(existingRow, 3), fullName);
+      setText(sheet.getRange(existingRow, 4), phone);
+      setText(sheet.getRange(existingRow, 5), role);
+      setText(sheet.getRange(existingRow, 6), cohort);
+      if (pin !== "") {
+        setText(sheet.getRange(existingRow, 2), pin);
+      }
+      if (pin !== "" || role !== oldRole) {
+        CacheService.getScriptCache().put('auth_version_' + targetKey, Utilities.getUuid(), 21600);
+      }
+      if (logSheet) {
+        appendTextRow(logSheet, [
+          nowStr, "ADMIN-" + Utilities.formatDate(new Date(), "GMT+7", "yyyyMMdd-HHmmss"),
+          staff.full_name, "[Admin] Cập nhật tài khoản", userId,
+          "", "", "", `Cập nhật tài khoản: ${fullName} (${role})`,
+          "", "", "Đã ghi nhận", staff.full_name, "Cập nhật tài khoản"
+        ]);
+      }
+      return createJsonResponse({ success: true, message: `Đã cập nhật tài khoản [${userId}] thành công!` });
+    }
+
+    if (action === "admin_delete_user") {
+      const sheet = ss.getSheetByName(CONFIG.SHEET_USERS);
+      if (!sheet) return createJsonResponse({ success: false, message: "Sheet Users không tồn tại!" });
+      const targetId = String(payload.user_id || "").trim();
+      const targetKey = inventoryKey(targetId);
+      if (!targetKey) return createJsonResponse({ success: false, message: "Thiếu mã tài khoản cần xóa." });
+      if (targetKey === inventoryKey(staff.user_id)) {
+        return createJsonResponse({ success: false, message: "Không thể tự xóa tài khoản Admin đang đăng nhập." });
+      }
+
+      const rows = sheet.getDataRange().getValues();
+      let targetRow = -1;
+      let targetRole = "STUDENT";
+      let targetName = "";
+      let adminCount = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const rId = String(rows[i][0] || "").trim();
+        if (!rId) continue;
+        const rRole = String(rows[i][4] || "STUDENT").trim().toUpperCase();
+        if (rRole === "ADMIN") adminCount++;
+        if (inventoryKey(rId) === targetKey) {
+          targetRow = i + 1;
+          targetRole = rRole;
+          targetName = String(rows[i][2] || "");
+        }
+      }
+      if (targetRow < 0) return createJsonResponse({ success: false, message: `Không tìm thấy tài khoản [${targetId}].` });
+      if (targetRole === "ADMIN" && adminCount <= 1) {
+        return createJsonResponse({ success: false, message: "Không thể xóa Admin cuối cùng của hệ thống." });
+      }
+
+      const devSheet = ss.getSheetByName(CONFIG.SHEET_DEVICES);
+      if (devSheet && devSheet.getLastRow() > 1) {
+        const devRows = devSheet.getDataRange().getValues().slice(1);
+        if (devRows.some(r => String(r[8] || "") === "Đang mượn" && inventoryKey(r[9]) === targetKey)) {
+          return createJsonResponse({ success: false, message: "Tài khoản đang giữ thiết bị, không thể xóa." });
+        }
+      }
+      const state = inventoryState(ss);
+      if (state.loans.some(l => inventoryKey(l.user_id) === targetKey && inventoryLoanOutstanding(l, state.returns) > 0)) {
+        return createJsonResponse({ success: false, message: "Tài khoản còn phiếu mượn số lượng chưa trả hết, không thể xóa." });
+      }
+      if (state.bookings.some(b => inventoryKey(b.user_id) === targetKey && ['approved', 'active', 'fault_hold'].includes(b.status))) {
+        return createJsonResponse({ success: false, message: "Tài khoản đang có lịch sử dụng hoặc cách ly chưa kết thúc, không thể xóa." });
+      }
+
+      sheet.deleteRow(targetRow);
+      CacheService.getScriptCache().put('auth_version_' + targetKey, Utilities.getUuid(), 21600);
+      const logSheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+      if (logSheet) {
+        const nowStr = Utilities.formatDate(new Date(), "GMT+7", "yyyy-MM-dd HH:mm:ss");
+        appendTextRow(logSheet, [
+          nowStr, "ADMIN-" + Utilities.formatDate(new Date(), "GMT+7", "yyyyMMdd-HHmmss"),
+          staff.full_name, "[Admin] Xóa tài khoản", targetId,
+          "", "", "", `Đã xóa tài khoản: ${targetName} (${targetRole})`,
+          "", "", "Đã ghi nhận", staff.full_name, "Xóa tài khoản"
+        ]);
+      }
+      return createJsonResponse({ success: true, message: `Đã xóa tài khoản [${targetId}] thành công!` });
     }
 
     // -------------------------------------------------------------

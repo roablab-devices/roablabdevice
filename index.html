@@ -150,6 +150,7 @@
             <span v-if="adminUser" class="text-brand-grayText">· {{ adminUser.role === 'ADMIN' ? 'Quản trị' : 'Kiểm định' }}</span>
             <span v-else class="text-brand-grayText">· {{ currentStudent.user_id }}</span>
           </span>
+          <button @click="openSelfPasswordModal" class="quiet-button">Đổi mật khẩu</button>
           <button @click="logoutStaff" class="quiet-button">Đăng xuất</button>
         </template>
       </div>
@@ -1459,7 +1460,7 @@
             :class="adminSubTab === 'STUDENTS' ? 'bg-amber-500 text-black' : 'bg-brand-card text-brand-grayText hover:text-white'"
             class="px-4 py-2 rounded-xl transition flex items-center space-x-1.5">
             <i class="fa-solid fa-user-graduate"></i>
-            <span>3. Tra Cứu Sinh Viên</span>
+            <span>3. Quản Trị Tài Khoản ({{ studentsWhitelist.length }})</span>
           </button>
           <button @click="adminSubTab = 'SETTINGS'"
             :class="adminSubTab === 'SETTINGS' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'bg-brand-card text-brand-grayText hover:text-white'"
@@ -1476,31 +1477,66 @@
         </div>
 
         <div v-if="adminSubTab === 'STUDENTS'" class="space-y-4">
-          <div class="p-4 rounded-2xl bg-brand-card border border-brand-border space-y-2">
-            <label for="admin-student-search" class="block text-sm font-bold text-white">Tra cứu theo MSSV hoặc họ tên</label>
+          <div class="p-4 rounded-2xl bg-brand-card border border-brand-border space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <label for="admin-student-search" class="block text-sm font-bold text-white">Quản trị tài khoản &amp; tra cứu thành viên</label>
+                <p class="text-xs text-brand-grayText mt-0.5">{{ adminAccountResults.length }} tài khoản phù hợp. Quản lý thông tin, vai trò, cấp/đổi mật khẩu và theo dõi thiết bị đang mượn.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" @click="openAddUserModal" class="btn btn-xs sm:btn-sm btn-red-cta rounded-xl font-oswald uppercase font-bold">
+                  <i class="fa-solid fa-user-plus mr-1"></i> Thêm tài khoản
+                </button>
+                <button type="button" @click="fetchData" class="btn btn-xs sm:btn-sm bg-white/10 text-white rounded-xl">Làm mới dữ liệu</button>
+              </div>
+            </div>
             <input id="admin-student-search" v-model="adminStudentSearch" type="search"
-              placeholder="Nhập MSSV hoặc họ tên (có thể không dấu)..."
+              placeholder="Tìm theo MSSV, họ tên (có thể không dấu), SĐT hoặc khóa..."
               class="input w-full bg-brand-black border border-brand-border text-white">
-            <p class="text-xs text-brand-grayText">{{ adminStudentResults.length }} sinh viên. Hiển thị thiết bị đang mượn theo dữ liệu hiện tại.</p>
-            <button @click="fetchData" class="btn btn-xs bg-white/10 text-white">Làm mới dữ liệu</button>
+            <div class="flex flex-wrap gap-1.5 text-xs font-oswald uppercase font-bold">
+              <button v-for="rf in [{id:'ALL',label:'Tất cả'},{id:'STUDENT',label:'Sinh viên'},{id:'INSPECTOR',label:'Kiểm định'},{id:'ADMIN',label:'Quản trị'}]" :key="rf.id"
+                type="button" @click="adminAccountRoleFilter = rf.id"
+                :class="adminAccountRoleFilter === rf.id ? 'bg-amber-500 text-black' : 'bg-brand-black text-brand-grayText border border-brand-border hover:text-white'"
+                class="px-3 py-1 rounded-lg transition">{{ rf.label }}</button>
+            </div>
           </div>
           <div class="overflow-x-auto rounded-2xl border border-brand-border bg-brand-card">
             <table class="table text-xs">
-              <thead><tr class="text-slate-300"><th>MSSV</th><th>Họ tên</th><th>Khóa</th><th>Liên hệ</th><th>Thiết bị đang mượn</th></tr></thead>
+              <thead><tr class="text-slate-300"><th>MSSV / Mã</th><th>Họ tên &amp; Vai trò</th><th>Khóa</th><th>Liên hệ</th><th>Thiết bị đang mượn</th><th class="text-right">Thao tác</th></tr></thead>
               <tbody>
-                <tr v-for="student in adminStudentResults" :key="student.user_id">
-                  <td class="font-mono">{{ student.user_id }}</td>
-                  <td>{{ student.full_name }}</td>
-                  <td>{{ student.cohort || '—' }}</td>
-                  <td><a v-if="getHolderPhone({holder_id: student.user_id})" :href="'tel:' + getHolderPhone({holder_id: student.user_id})" class="text-amber-300 underline">{{ getHolderPhone({holder_id: student.user_id}) }}</a><span v-else>Chưa có SĐT</span></td>
+                <tr v-for="user in adminAccountResults" :key="user.user_id">
+                  <td class="font-mono">
+                    <div class="font-bold text-white">{{ user.user_id }}</div>
+                    <span v-if="user.has_pin === false" class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px]">Chưa cấp PIN</span>
+                  </td>
                   <td>
-                    <ul v-if="student.borrowed_devices.length" class="space-y-1">
-                      <li v-for="device in student.borrowed_devices" :key="device.device_id"><strong>{{ device.device_id }}</strong> — {{ device.name }}</li>
+                    <div class="text-white font-medium">{{ user.full_name }}</div>
+                    <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                      :class="user.role === 'ADMIN' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : (user.role === 'INSPECTOR' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' : 'bg-white/10 text-slate-300')">
+                      {{ user.role }}
+                    </span>
+                  </td>
+                  <td>{{ user.cohort || '—' }}</td>
+                  <td><a v-if="getHolderPhone({holder_id: user.user_id})" :href="'tel:' + getHolderPhone({holder_id: user.user_id})" class="text-amber-300 underline">{{ getHolderPhone({holder_id: user.user_id}) }}</a><span v-else class="text-brand-grayText">Chưa có SĐT</span></td>
+                  <td>
+                    <ul v-if="user.borrowed_devices.length" class="space-y-1">
+                      <li v-for="device in user.borrowed_devices" :key="device.device_id"><strong>{{ device.device_id }}</strong> — {{ device.name }}</li>
                     </ul>
                     <span v-else class="text-brand-grayText">Không có thiết bị đang mượn</span>
                   </td>
+                  <td class="text-right">
+                    <div class="flex flex-wrap justify-end gap-1.5">
+                      <button type="button" @click="openEditUserModal(user)" class="btn btn-xs bg-white/10 hover:bg-white/20 text-white rounded-lg">Sửa</button>
+                      <button type="button" @click="openPasswordModal(user.user_id)" class="btn btn-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg">Đổi MK</button>
+                      <button type="button" @click="deleteUserAsAdmin(user)"
+                        :disabled="deletingUserIds.includes(user.user_id) || (adminUser && String(adminUser.user_id).toLowerCase() === String(user.user_id).toLowerCase())"
+                        class="btn btn-xs bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded-lg disabled:opacity-40">
+                        {{ deletingUserIds.includes(user.user_id) ? 'Đang xóa...' : 'Xóa' }}
+                      </button>
+                    </div>
+                  </td>
                 </tr>
-                <tr v-if="!adminStudentResults.length"><td colspan="5" class="text-center text-brand-grayText py-6">Không tìm thấy sinh viên phù hợp.</td></tr>
+                <tr v-if="!adminAccountResults.length"><td colspan="6" class="text-center text-brand-grayText py-6">Không tìm thấy tài khoản phù hợp.</td></tr>
               </tbody>
             </table>
           </div>
@@ -2662,25 +2698,110 @@
     <form v-if="showPasswordModal" @submit.prevent="changeAccountPassword" class="modal-box bg-brand-card border border-brand-border rounded-2xl space-y-4">
       <h3 class="font-oswald text-lg font-bold text-white">ĐỔI MẬT KHẨU TÀI KHOẢN</h3>
       <p class="text-xs text-brand-grayText">Chỉ Admin được đổi mật khẩu. Cần xác nhận mật khẩu Admin hiện tại.</p>
+      <label class="block text-xs text-slate-300">Tìm nhanh tài khoản
+        <input v-model="passwordUserSearch" type="search" placeholder="Nhập MSSV hoặc họ tên..." class="input w-full bg-brand-black mt-1">
+      </label>
       <label class="block text-xs text-slate-300">Tài khoản cần đổi
         <select v-model="passwordForm.target_id" required class="select w-full bg-brand-black mt-1">
           <option disabled value="">Chọn tài khoản</option>
-          <option v-for="user in studentsWhitelist" :key="user.user_id" :value="user.user_id">{{ user.full_name }} — {{ user.user_id }} ({{ user.role }})</option>
+          <option v-for="user in filteredPasswordAccounts" :key="user.user_id" :value="user.user_id">{{ user.full_name }} — {{ user.user_id }} ({{ user.role }})</option>
         </select>
       </label>
       <label class="block text-xs text-slate-300">Mật khẩu Admin hiện tại
         <input v-model="passwordForm.admin_pin" type="password" autocomplete="current-password" required class="input w-full bg-brand-black mt-1">
       </label>
       <label class="block text-xs text-slate-300">Mật khẩu mới (8–128 ký tự)
-        <input v-model="passwordForm.new_pin" type="password" autocomplete="new-password" minlength="8" maxlength="128" required class="input w-full bg-brand-black mt-1">
+        <div class="relative mt-1">
+          <input v-model="passwordForm.new_pin" :type="showNewPasswordText ? 'text' : 'password'" autocomplete="new-password" minlength="8" maxlength="128" required class="input w-full bg-brand-black pr-10">
+          <button type="button" @click="showNewPasswordText = !showNewPasswordText" class="absolute inset-y-0 right-0 px-3 text-brand-grayText hover:text-white" :aria-label="showNewPasswordText ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'">
+            <i class="fa-solid" :class="showNewPasswordText ? 'fa-eye-slash' : 'fa-eye'"></i>
+          </button>
+        </div>
       </label>
       <label class="block text-xs text-slate-300">Nhập lại mật khẩu mới
-        <input v-model="passwordForm.confirm_pin" type="password" autocomplete="new-password" required class="input w-full bg-brand-black mt-1">
+        <input v-model="passwordForm.confirm_pin" :type="showNewPasswordText ? 'text' : 'password'" autocomplete="new-password" required class="input w-full bg-brand-black mt-1">
       </label>
       <p v-if="passwordError" role="alert" class="text-xs text-rose-400">{{ passwordError }}</p>
       <div class="flex justify-end gap-2">
         <button type="button" :disabled="isChangingPassword" @click="closePasswordModal" class="btn btn-sm">Đóng</button>
         <button type="submit" :disabled="isChangingPassword" class="btn btn-sm btn-red-cta">{{ isChangingPassword ? 'Đang lưu...' : 'Đổi mật khẩu' }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: SELF-SERVICE CHANGE PASSWORD -->
+  <dialog :open="showSelfPasswordModal" @cancel.prevent="closeSelfPasswordModal()" @click="closeModalOnBackdrop($event, 'selfPassword')" class="modal bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showSelfPasswordModal" @submit.prevent="changeSelfPassword" class="modal-box bg-brand-card border border-brand-border rounded-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">Đổi mật khẩu cá nhân</h3>
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-brand-grayText" v-if="adminUser || currentStudent">
+        Tài khoản: <strong class="text-white">{{ (adminUser || currentStudent).full_name }}</strong> ({{ (adminUser || currentStudent).user_id }})
+      </p>
+      <label class="block text-xs text-slate-300">Mật khẩu hiện tại
+        <input v-model="selfPasswordForm.current_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="current-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <label class="block text-xs text-slate-300">Mật khẩu mới (8–128 ký tự)
+        <div class="relative mt-1">
+          <input v-model="selfPasswordForm.new_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" minlength="8" maxlength="128" required class="input w-full bg-brand-black pr-10">
+          <button type="button" @click="showSelfPasswordText = !showSelfPasswordText" class="absolute inset-y-0 right-0 px-3 text-brand-grayText hover:text-white" :aria-label="showSelfPasswordText ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'">
+            <i class="fa-solid" :class="showSelfPasswordText ? 'fa-eye-slash' : 'fa-eye'"></i>
+          </button>
+        </div>
+      </label>
+      <label class="block text-xs text-slate-300">Nhập lại mật khẩu mới
+        <input v-model="selfPasswordForm.confirm_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <p v-if="selfPasswordError" role="alert" class="text-xs text-rose-400">{{ selfPasswordError }}</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-sm">Đóng</button>
+        <button type="submit" :disabled="isChangingSelfPassword" class="btn btn-sm btn-red-cta">{{ isChangingSelfPassword ? 'Đang lưu...' : 'Đổi mật khẩu' }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: ADMIN ADD/EDIT USER -->
+  <dialog :open="showUserEditModal" @cancel.prevent="closeUserEditModal()" @click="closeModalOnBackdrop($event, 'userEdit')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showUserEditModal" @submit.prevent="saveUserAsAdmin" class="modal-box bg-brand-card border border-brand-border rounded-2xl max-w-md w-full mx-auto space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">{{ isEditingExistingUser ? 'Cập nhật tài khoản' : 'Thêm tài khoản mới' }}</h3>
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block text-slate-300">MSSV / Mã tài khoản *
+          <input v-model="userForm.user_id" :disabled="isEditingExistingUser || isSavingUser" required maxlength="64" placeholder="VD: 20236251 hoặc inspector01" class="input w-full bg-brand-black mt-1 font-mono disabled:opacity-60">
+        </label>
+        <label class="block text-slate-300">Họ và tên *
+          <input v-model="userForm.full_name" :disabled="isSavingUser" required maxlength="120" placeholder="VD: Nguyễn Văn A" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-slate-300">Khóa
+            <input v-model="userForm.cohort" :disabled="isSavingUser" maxlength="30" placeholder="VD: K68" class="input w-full bg-brand-black mt-1">
+          </label>
+          <label class="block text-slate-300">Số điện thoại
+            <input v-model="userForm.phone" :disabled="isSavingUser" maxlength="30" placeholder="09xxxxxxxx" class="input w-full bg-brand-black mt-1">
+          </label>
+        </div>
+        <label class="block text-slate-300">Vai trò *
+          <select v-model="userForm.role" :disabled="isSavingUser" class="select w-full bg-brand-black mt-1">
+            <option value="STUDENT">STUDENT (Sinh viên)</option>
+            <option value="INSPECTOR">INSPECTOR (Kiểm định QC)</option>
+            <option value="ADMIN">ADMIN (Quản trị viên)</option>
+          </select>
+        </label>
+        <label v-if="!isEditingExistingUser" class="block text-slate-300">Mật khẩu / PIN ban đầu (8–128 ký tự, có thể để trống)
+          <input v-model="userForm.pin" :disabled="isSavingUser" type="text" autocomplete="off" maxlength="128" placeholder="Để trống nếu chưa cấp PIN" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div v-else class="p-2.5 rounded-xl bg-brand-black border border-brand-border flex items-center justify-between gap-2">
+          <span class="text-brand-grayText">Cần cấp lại hoặc đổi mật khẩu?</span>
+          <button type="button" @click="closeUserEditModal(true); openPasswordModal(userForm.user_id)" class="btn btn-xs bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg">Đổi mật khẩu tài khoản này</button>
+        </div>
+      </div>
+      <p v-if="userFormError" role="alert" class="text-xs text-rose-400">{{ userFormError }}</p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-sm btn-ghost text-brand-grayText">Hủy</button>
+        <button type="submit" :disabled="isSavingUser" class="btn btn-sm btn-red-cta">{{ isSavingUser ? 'Đang lưu...' : (isEditingExistingUser ? 'Lưu thay đổi' : 'Tạo tài khoản') }}</button>
       </div>
     </form>
   </dialog>
@@ -2726,6 +2847,83 @@
           <span>{{ isStaffLoggingIn ? 'Đang xác thực...' : 'Đăng nhập' }}</span>
         </button>
         <p class="text-center text-xs text-brand-grayText">Chưa có hoặc quên mã PIN? Liên hệ cán bộ phòng lab.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: SELF-SERVICE CHANGE PASSWORD -->
+  <dialog :open="showSelfPasswordModal" @cancel.prevent="closeSelfPasswordModal()" @click="closeModalOnBackdrop($event, 'selfPassword')" class="modal bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showSelfPasswordModal" @submit.prevent="changeSelfPassword" class="modal-box bg-brand-card border border-brand-border rounded-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">Đổi mật khẩu cá nhân</h3>
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-brand-grayText" v-if="adminUser || currentStudent">
+        Tài khoản: <strong class="text-white">{{ (adminUser || currentStudent).full_name }}</strong> ({{ (adminUser || currentStudent).user_id }})
+      </p>
+      <label class="block text-xs text-slate-300">Mật khẩu hiện tại
+        <input v-model="selfPasswordForm.current_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="current-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <label class="block text-xs text-slate-300">Mật khẩu mới (8–128 ký tự)
+        <div class="relative mt-1">
+          <input v-model="selfPasswordForm.new_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" minlength="8" maxlength="128" required class="input w-full bg-brand-black pr-10">
+          <button type="button" @click="showSelfPasswordText = !showSelfPasswordText" class="absolute inset-y-0 right-0 px-3 text-brand-grayText hover:text-white" :aria-label="showSelfPasswordText ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'">
+            <i class="fa-solid" :class="showSelfPasswordText ? 'fa-eye-slash' : 'fa-eye'"></i>
+          </button>
+        </div>
+      </label>
+      <label class="block text-xs text-slate-300">Nhập lại mật khẩu mới
+        <input v-model="selfPasswordForm.confirm_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <p v-if="selfPasswordError" role="alert" class="text-xs text-rose-400">{{ selfPasswordError }}</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-sm">Đóng</button>
+        <button type="submit" :disabled="isChangingSelfPassword" class="btn btn-sm btn-red-cta">{{ isChangingSelfPassword ? 'Đang lưu...' : 'Đổi mật khẩu' }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: ADMIN ADD/EDIT USER -->
+  <dialog :open="showUserEditModal" @cancel.prevent="closeUserEditModal()" @click="closeModalOnBackdrop($event, 'userEdit')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showUserEditModal" @submit.prevent="saveUserAsAdmin" class="modal-box bg-brand-card border border-brand-border rounded-2xl max-w-md w-full mx-auto space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">{{ isEditingExistingUser ? 'Cập nhật tài khoản' : 'Thêm tài khoản mới' }}</h3>
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block text-slate-300">MSSV / Mã tài khoản *
+          <input v-model="userForm.user_id" :disabled="isEditingExistingUser || isSavingUser" required maxlength="64" placeholder="VD: 20236251 hoặc inspector01" class="input w-full bg-brand-black mt-1 font-mono disabled:opacity-60">
+        </label>
+        <label class="block text-slate-300">Họ và tên *
+          <input v-model="userForm.full_name" :disabled="isSavingUser" required maxlength="120" placeholder="VD: Nguyễn Văn A" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-slate-300">Khóa
+            <input v-model="userForm.cohort" :disabled="isSavingUser" maxlength="30" placeholder="VD: K68" class="input w-full bg-brand-black mt-1">
+          </label>
+          <label class="block text-slate-300">Số điện thoại
+            <input v-model="userForm.phone" :disabled="isSavingUser" maxlength="30" placeholder="09xxxxxxxx" class="input w-full bg-brand-black mt-1">
+          </label>
+        </div>
+        <label class="block text-slate-300">Vai trò *
+          <select v-model="userForm.role" :disabled="isSavingUser" class="select w-full bg-brand-black mt-1">
+            <option value="STUDENT">STUDENT (Sinh viên)</option>
+            <option value="INSPECTOR">INSPECTOR (Kiểm định QC)</option>
+            <option value="ADMIN">ADMIN (Quản trị viên)</option>
+          </select>
+        </label>
+        <label v-if="!isEditingExistingUser" class="block text-slate-300">Mật khẩu / PIN ban đầu (8–128 ký tự, có thể để trống)
+          <input v-model="userForm.pin" :disabled="isSavingUser" type="text" autocomplete="off" maxlength="128" placeholder="Để trống nếu chưa cấp PIN" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div v-else class="p-2.5 rounded-xl bg-brand-black border border-brand-border flex items-center justify-between gap-2">
+          <span class="text-brand-grayText">Cần cấp lại hoặc đổi mật khẩu?</span>
+          <button type="button" @click="closeUserEditModal(true); openPasswordModal(userForm.user_id)" class="btn btn-xs bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg">Đổi mật khẩu tài khoản này</button>
+        </div>
+      </div>
+      <p v-if="userFormError" role="alert" class="text-xs text-rose-400">{{ userFormError }}</p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-sm btn-ghost text-brand-grayText">Hủy</button>
+        <button type="submit" :disabled="isSavingUser" class="btn btn-sm btn-red-cta">{{ isSavingUser ? 'Đang lưu...' : (isEditingExistingUser ? 'Lưu thay đổi' : 'Tạo tài khoản') }}</button>
       </div>
     </form>
   </dialog>
@@ -2952,6 +3150,83 @@
       <p v-if="resourceError" role="alert" class="text-red-300 whitespace-pre-line">{{ resourceError }}</p>
       <p v-if="resourceRetryPending" class="text-amber-300">Chưa xác nhận được kết quả. Bấm gửi lại sẽ dùng cùng mã yêu cầu để tránh ghi trùng. Kiểm tra danh sách trước khi tạo phiếu khác.</p>
       <button type="submit" :disabled="resourceBusy || !resourceDialogValid" class="btn-red-cta w-full py-3 rounded-xl font-bold disabled:opacity-50">{{ resourceBusy ? 'Đang ghi nhận…' : resourceRetryPending ? 'Kiểm tra / Gửi lại yêu cầu' : 'Xác nhận' }}</button>
+    </form>
+  </dialog>
+
+  <!-- MODAL: SELF-SERVICE CHANGE PASSWORD -->
+  <dialog :open="showSelfPasswordModal" @cancel.prevent="closeSelfPasswordModal()" @click="closeModalOnBackdrop($event, 'selfPassword')" class="modal bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showSelfPasswordModal" @submit.prevent="changeSelfPassword" class="modal-box bg-brand-card border border-brand-border rounded-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">Đổi mật khẩu cá nhân</h3>
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-brand-grayText" v-if="adminUser || currentStudent">
+        Tài khoản: <strong class="text-white">{{ (adminUser || currentStudent).full_name }}</strong> ({{ (adminUser || currentStudent).user_id }})
+      </p>
+      <label class="block text-xs text-slate-300">Mật khẩu hiện tại
+        <input v-model="selfPasswordForm.current_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="current-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <label class="block text-xs text-slate-300">Mật khẩu mới (8–128 ký tự)
+        <div class="relative mt-1">
+          <input v-model="selfPasswordForm.new_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" minlength="8" maxlength="128" required class="input w-full bg-brand-black pr-10">
+          <button type="button" @click="showSelfPasswordText = !showSelfPasswordText" class="absolute inset-y-0 right-0 px-3 text-brand-grayText hover:text-white" :aria-label="showSelfPasswordText ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'">
+            <i class="fa-solid" :class="showSelfPasswordText ? 'fa-eye-slash' : 'fa-eye'"></i>
+          </button>
+        </div>
+      </label>
+      <label class="block text-xs text-slate-300">Nhập lại mật khẩu mới
+        <input v-model="selfPasswordForm.confirm_pin" :type="showSelfPasswordText ? 'text' : 'password'" autocomplete="new-password" required class="input w-full bg-brand-black mt-1">
+      </label>
+      <p v-if="selfPasswordError" role="alert" class="text-xs text-rose-400">{{ selfPasswordError }}</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" :disabled="isChangingSelfPassword" @click="closeSelfPasswordModal()" class="btn btn-sm">Đóng</button>
+        <button type="submit" :disabled="isChangingSelfPassword" class="btn btn-sm btn-red-cta">{{ isChangingSelfPassword ? 'Đang lưu...' : 'Đổi mật khẩu' }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: ADMIN ADD/EDIT USER -->
+  <dialog :open="showUserEditModal" @cancel.prevent="closeUserEditModal()" @click="closeModalOnBackdrop($event, 'userEdit')" class="modal modal-bottom sm:modal-middle bg-black/85 backdrop-blur-sm z-50">
+    <form v-if="showUserEditModal" @submit.prevent="saveUserAsAdmin" class="modal-box bg-brand-card border border-brand-border rounded-2xl max-w-md w-full mx-auto space-y-4">
+      <div class="flex items-center justify-between border-b border-brand-border pb-3">
+        <h3 class="font-oswald text-lg font-bold text-white uppercase">{{ isEditingExistingUser ? 'Cập nhật tài khoản' : 'Thêm tài khoản mới' }}</h3>
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-circle btn-ghost btn-sm text-brand-grayText hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block text-slate-300">MSSV / Mã tài khoản *
+          <input v-model="userForm.user_id" :disabled="isEditingExistingUser || isSavingUser" required maxlength="64" placeholder="VD: 20236251 hoặc inspector01" class="input w-full bg-brand-black mt-1 font-mono disabled:opacity-60">
+        </label>
+        <label class="block text-slate-300">Họ và tên *
+          <input v-model="userForm.full_name" :disabled="isSavingUser" required maxlength="120" placeholder="VD: Nguyễn Văn A" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-slate-300">Khóa
+            <input v-model="userForm.cohort" :disabled="isSavingUser" maxlength="30" placeholder="VD: K68" class="input w-full bg-brand-black mt-1">
+          </label>
+          <label class="block text-slate-300">Số điện thoại
+            <input v-model="userForm.phone" :disabled="isSavingUser" maxlength="30" placeholder="09xxxxxxxx" class="input w-full bg-brand-black mt-1">
+          </label>
+        </div>
+        <label class="block text-slate-300">Vai trò *
+          <select v-model="userForm.role" :disabled="isSavingUser" class="select w-full bg-brand-black mt-1">
+            <option value="STUDENT">STUDENT (Sinh viên)</option>
+            <option value="INSPECTOR">INSPECTOR (Kiểm định QC)</option>
+            <option value="ADMIN">ADMIN (Quản trị viên)</option>
+          </select>
+        </label>
+        <label v-if="!isEditingExistingUser" class="block text-slate-300">Mật khẩu / PIN ban đầu (8–128 ký tự, có thể để trống)
+          <input v-model="userForm.pin" :disabled="isSavingUser" type="text" autocomplete="off" maxlength="128" placeholder="Để trống nếu chưa cấp PIN" class="input w-full bg-brand-black mt-1">
+        </label>
+        <div v-else class="p-2.5 rounded-xl bg-brand-black border border-brand-border flex items-center justify-between gap-2">
+          <span class="text-brand-grayText">Cần cấp lại hoặc đổi mật khẩu?</span>
+          <button type="button" @click="closeUserEditModal(true); openPasswordModal(userForm.user_id)" class="btn btn-xs bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg">Đổi mật khẩu tài khoản này</button>
+        </div>
+      </div>
+      <p v-if="userFormError" role="alert" class="text-xs text-rose-400">{{ userFormError }}</p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" :disabled="isSavingUser" @click="closeUserEditModal()" class="btn btn-sm btn-ghost text-brand-grayText">Hủy</button>
+        <button type="submit" :disabled="isSavingUser" class="btn btn-sm btn-red-cta">{{ isSavingUser ? 'Đang lưu...' : (isEditingExistingUser ? 'Lưu thay đổi' : 'Tạo tài khoản') }}</button>
+      </div>
     </form>
   </dialog>
 
@@ -3559,6 +3834,20 @@ createApp({
       currentViewMode: 'SHOWROOM',
       adminSubTab: 'DEVICES', // 'DEVICES' | 'LOGS'
       adminStudentSearch: '',
+      adminAccountRoleFilter: 'ALL',
+      showUserEditModal: false,
+      isEditingExistingUser: false,
+      isSavingUser: false,
+      userFormError: '',
+      deletingUserIds: [],
+      userForm: { user_id: '', full_name: '', phone: '', cohort: '', role: 'STUDENT', pin: '' },
+      passwordUserSearch: '',
+      showNewPasswordText: false,
+      showSelfPasswordModal: false,
+      selfPasswordForm: { current_pin: '', new_pin: '', confirm_pin: '' },
+      selfPasswordError: '',
+      isChangingSelfPassword: false,
+      showSelfPasswordText: false,
 
       // Student session (restored for this tab; whitelist data is public)
       currentStudent: loadSavedStudent(),
@@ -3731,6 +4020,36 @@ createApp({
           return {...user, borrowed_devices:borrowed};
         });
     },
+    adminAccountResults() {
+      const query = this.normalizeStudentSearch(this.adminStudentSearch);
+      const tokens = query.split(/\s+/).filter(Boolean);
+      const roleFilter = this.adminAccountRoleFilter || 'ALL';
+      return this.studentsWhitelist
+        .filter(user => roleFilter === 'ALL' || String(user.role || 'STUDENT').toUpperCase() === roleFilter)
+        .filter(user => {
+          if (!tokens.length) return true;
+          const text = this.normalizeStudentSearch([user.user_id, user.full_name, user.phone, user.cohort, user.role].join(' '));
+          return tokens.every(token => text.includes(token));
+        })
+        .map(user => {
+          const borrowed = this.devices.filter(device => device.status === 'Đang mượn' && String(device.holder_id || '').trim().toLowerCase() === String(user.user_id || '').trim().toLowerCase());
+          const totals = new Map();
+          this.loans.filter(l => l.outstanding > 0 && String(l.user_id).toLowerCase() === String(user.user_id).toLowerCase()).forEach(l => totals.set(l.device_id, (totals.get(l.device_id) || 0) + l.outstanding));
+          for (const [id, quantity] of totals) borrowed.push({device_id:id, name:this.deviceName(id) + ' · Còn giữ ' + quantity});
+          return {...user, borrowed_devices:borrowed};
+        });
+    },
+    filteredPasswordAccounts() {
+      const q = this.normalizeStudentSearch(this.passwordUserSearch);
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const selected = String(this.passwordForm.target_id || '').toLowerCase();
+      return this.studentsWhitelist.filter(u => {
+        if (selected && String(u.user_id || '').toLowerCase() === selected) return true;
+        if (!tokens.length) return true;
+        const text = this.normalizeStudentSearch(String(u.user_id || '') + ' ' + String(u.full_name || '') + ' ' + String(u.role || ''));
+        return tokens.every(t => text.includes(t));
+      });
+    },
     canEditDevices() {
       return !!this.adminUser && ['ADMIN', 'INSPECTOR'].includes(this.adminUser.role);
     },
@@ -3834,7 +4153,9 @@ createApp({
     },
     activeModalSnapshot() {
       if (this.showStaffLoginModal) return { type: 'login' };
+      if (this.showSelfPasswordModal) return { type: 'selfPassword' };
       if (this.showPasswordModal) return { type: 'password' };
+      if (this.showUserEditModal) return { type: 'userEdit', mode: this.isEditingExistingUser ? 'edit' : 'add', userId: this.isEditingExistingUser ? this.userForm.user_id : '' };
       if (this.showSettingsModal) return { type: 'settings' };
       if (this.adminCustodyDevice) {
         return {
@@ -3868,7 +4189,7 @@ createApp({
       return !!this.activeModalSnapshot;
     },
     isAnyModalBusy() {
-      return !!(this.isSubmitting || this.resourceBusy || this.isSavingDevice || this.isStaffLoggingIn || this.isChangingPassword || this.adminCustodyBusy);
+      return !!(this.isSubmitting || this.resourceBusy || this.isSavingDevice || this.isStaffLoggingIn || this.isChangingPassword || this.isChangingSelfPassword || this.isSavingUser || this.adminCustodyBusy);
     },
     navSnapshot() {
       const view = this.currentViewMode || 'SHOWROOM';
@@ -4328,9 +4649,12 @@ createApp({
 
 
     // Staff Authentication
-    openPasswordModal() {
+    openPasswordModal(targetUserId = '') {
       if (!this.adminUser || this.adminUser.role !== 'ADMIN') return;
-      this.passwordForm = { target_id: '', admin_pin: '', new_pin: '', confirm_pin: '' };
+      const preselect = typeof targetUserId === 'string' ? targetUserId : '';
+      this.passwordForm = { target_id: preselect, admin_pin: '', new_pin: '', confirm_pin: '' };
+      this.passwordUserSearch = '';
+      this.showNewPasswordText = false;
       this.passwordError = '';
       this.showPasswordModal = true;
     },
@@ -4338,6 +4662,8 @@ createApp({
       if (!force && this.isChangingPassword) return;
       this.showPasswordModal = false;
       this.passwordForm = { target_id: '', admin_pin: '', new_pin: '', confirm_pin: '' };
+      this.passwordUserSearch = '';
+      this.showNewPasswordText = false;
       this.passwordError = '';
     },
     async changeAccountPassword() {
@@ -4473,6 +4799,8 @@ createApp({
       try {sessionStorage.removeItem('slam_student_user'); sessionStorage.removeItem('slam_student_session');} catch {}
       this.currentStudent = null;
       this.showPasswordModal = false;
+      this.showSelfPasswordModal = false;
+      this.showUserEditModal = false;
       this.showSettingsModal = false;
       this.showDeviceEditModal = false;
       this.adminCustodyDevice = null;
@@ -5027,10 +5355,153 @@ createApp({
         this.isTestingApi = false;
       }
     },
+    openSelfPasswordModal() {
+      if (!this.adminUser && !this.currentStudent) {
+        this.openStaffLoginModal();
+        return;
+      }
+      this.selfPasswordForm = { current_pin: '', new_pin: '', confirm_pin: '' };
+      this.selfPasswordError = '';
+      this.showSelfPasswordText = false;
+      this.showSelfPasswordModal = true;
+    },
+    closeSelfPasswordModal(force = false) {
+      if (!force && this.isChangingSelfPassword) return;
+      this.showSelfPasswordModal = false;
+      this.selfPasswordForm = { current_pin: '', new_pin: '', confirm_pin: '' };
+      this.selfPasswordError = '';
+      this.showSelfPasswordText = false;
+    },
+    async changeSelfPassword() {
+      if ((!this.adminUser && !this.currentStudent) || this.isChangingSelfPassword) return;
+      this.selfPasswordError = '';
+      const f = this.selfPasswordForm;
+      if (!f.current_pin || !f.new_pin || f.new_pin.length < 8 || f.new_pin.length > 128 || f.new_pin !== f.new_pin.trim() || f.new_pin !== f.confirm_pin) {
+        this.selfPasswordError = 'Kiểm tra mật khẩu hiện tại và hai mật khẩu mới (8–128 ký tự, không có khoảng trắng ở đầu/cuối).';
+        return;
+      }
+      if (f.new_pin === f.current_pin) {
+        this.selfPasswordError = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+        return;
+      }
+      this.isChangingSelfPassword = true;
+      try {
+        const res = await this.requestApi({
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'user_change_password',
+            current_pin: f.current_pin,
+            new_pin: f.new_pin
+          })
+        });
+        const result = await res.json();
+        if (!result.success) {
+          this.selfPasswordError = result.message || 'Không thể đổi mật khẩu.';
+          return;
+        }
+        if (this.currentStudent && result.session) {
+          this.studentSession = result.session;
+          try { sessionStorage.setItem('slam_student_session', this.studentSession); } catch {}
+        } else if (this.adminUser && (result.staff_session || result.session)) {
+          this.staffSession = result.staff_session || result.session;
+          try { sessionStorage.setItem('slam_staff_session', this.staffSession); } catch {}
+        }
+        this.closeSelfPasswordModal(true);
+        this.showToast(result.message || 'Đã đổi mật khẩu thành công!', 'success');
+      } catch (e) {
+        this.selfPasswordError = 'Lỗi kết nối: ' + e.message;
+      } finally {
+        this.isChangingSelfPassword = false;
+      }
+    },
+    openAddUserModal() {
+      if (!this.isAdmin) return;
+      this.isEditingExistingUser = false;
+      this.userFormError = '';
+      this.userForm = { user_id: '', full_name: '', phone: '', cohort: '', role: 'STUDENT', pin: '' };
+      this.showUserEditModal = true;
+    },
+    openEditUserModal(user) {
+      if (!this.isAdmin || !user) return;
+      this.isEditingExistingUser = true;
+      this.userFormError = '';
+      this.userForm = {
+        user_id: user.user_id || '',
+        full_name: user.full_name || '',
+        phone: user.phone || '',
+        cohort: user.cohort || '',
+        role: String(user.role || 'STUDENT').toUpperCase(),
+        pin: ''
+      };
+      this.showUserEditModal = true;
+    },
+    closeUserEditModal(force = false) {
+      if (!force && this.isSavingUser) return;
+      this.showUserEditModal = false;
+      this.userFormError = '';
+    },
+    async saveUserAsAdmin() {
+      if (!this.isAdmin || this.isSavingUser) return;
+      this.userFormError = '';
+      const f = this.userForm;
+      const uid = String(f.user_id || '').trim();
+      const name = String(f.full_name || '').trim();
+      if (!uid || /\s/.test(uid)) {
+        this.userFormError = 'Mã tài khoản không hợp lệ (không chứa khoảng trắng).';
+        return;
+      }
+      if (!name) {
+        this.userFormError = 'Vui lòng nhập họ và tên.';
+        return;
+      }
+      if (!this.isEditingExistingUser && f.pin && (f.pin.length < 8 || f.pin.length > 128 || f.pin !== f.pin.trim())) {
+        this.userFormError = 'Mật khẩu ban đầu cần 8–128 ký tự, không có khoảng trắng ở đầu/cuối.';
+        return;
+      }
+      this.isSavingUser = true;
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_save_user',
+          is_new: !this.isEditingExistingUser,
+          user_id: uid,
+          full_name: name,
+          phone: String(f.phone || '').trim(),
+          cohort: String(f.cohort || '').trim(),
+          role: String(f.role || 'STUDENT').toUpperCase(),
+          pin: this.isEditingExistingUser ? '' : String(f.pin || '')
+        });
+        this.closeUserEditModal(true);
+        this.showToast(result.message || 'Đã lưu tài khoản!', 'success');
+        await this.fetchData();
+      } catch (e) {
+        this.userFormError = e.message;
+      } finally {
+        this.isSavingUser = false;
+      }
+    },
+    async deleteUserAsAdmin(user) {
+      if (!this.isAdmin || !user || this.deletingUserIds.includes(user.user_id)) return;
+      if (!confirm(`Xóa tài khoản [${user.user_id}: ${user.full_name}] khỏi hệ thống?`)) return;
+      this.deletingUserIds.push(user.user_id);
+      try {
+        const result = await this.resourcePost({
+          action: 'admin_delete_user',
+          user_id: user.user_id
+        });
+        this.showToast(result.message || 'Đã xóa tài khoản!', 'success');
+        await this.fetchData();
+      } catch (e) {
+        this.showToast(e.message || 'Không thể xóa tài khoản.', 'error');
+      } finally {
+        this.deletingUserIds = this.deletingUserIds.filter(id => id !== user.user_id);
+      }
+    },
     closeModalOnBackdrop(event, modalName) {
       if (!event || event.target !== event.currentTarget) return;
       if (modalName === 'login') this.closeStaffLoginModal();
+      else if (modalName === 'selfPassword') this.closeSelfPasswordModal();
       else if (modalName === 'password') this.closePasswordModal();
+      else if (modalName === 'userEdit') this.closeUserEditModal();
       else if (modalName === 'settings') this.closeSettingsModal();
       else if (modalName === 'custody') this.closeAdminCustodyModal();
       else if (modalName === 'deviceEdit') this.closeDeviceEditModal();
@@ -5269,7 +5740,9 @@ createApp({
       const canRestoreModal = m && (direction === 'back' || m.type === 'pinout' || m.type === 'history' || (m.type === 'login' && !this.adminUser && !this.currentStudent));
 
       if (!canRestoreModal || m.type !== 'login') this.showStaffLoginModal = false;
+      if (!canRestoreModal || m.type !== 'selfPassword') this.showSelfPasswordModal = false;
       if (!canRestoreModal || m.type !== 'password') this.showPasswordModal = false;
+      if (!canRestoreModal || m.type !== 'userEdit') this.showUserEditModal = false;
       if (!canRestoreModal || m.type !== 'settings') this.showSettingsModal = false;
       if (!canRestoreModal || m.type !== 'deviceEdit') this.showDeviceEditModal = false;
       if (!canRestoreModal || m.type !== 'resource') this.resourceDialog = null;
@@ -5332,7 +5805,9 @@ createApp({
       if (!event || event.key !== 'Escape') return;
       if (this.isAnyModalBusy) return;
       if (this.showStaffLoginModal) { this.closeStaffLoginModal(); return; }
+      if (this.showSelfPasswordModal) { this.closeSelfPasswordModal(); return; }
       if (this.showPasswordModal) { this.closePasswordModal(); return; }
+      if (this.showUserEditModal) { this.closeUserEditModal(); return; }
       if (this.showSettingsModal) { this.closeSettingsModal(); return; }
       if (this.adminCustodyDevice) {
         if (this.adminLoanAction) { this.adminLoanAction = null; return; }
@@ -5351,7 +5826,9 @@ createApp({
     navigateBack() {
       if (this.isAnyModalBusy) return;
       if (this.showStaffLoginModal) { this.closeStaffLoginModal(); return; }
+      if (this.showSelfPasswordModal) { this.closeSelfPasswordModal(); return; }
       if (this.showPasswordModal) { this.closePasswordModal(); return; }
+      if (this.showUserEditModal) { this.closeUserEditModal(); return; }
       if (this.showSettingsModal) { this.closeSettingsModal(); return; }
       if (this.adminCustodyDevice) {
         if (this.adminLoanAction) { this.adminLoanAction = null; return; }
@@ -5382,7 +5859,9 @@ createApp({
     goHome() {
       if (this.isAnyModalBusy) return;
       this.showStaffLoginModal = false;
+      this.showSelfPasswordModal = false;
       this.showPasswordModal = false;
+      this.showUserEditModal = false;
       this.showSettingsModal = false;
       this.showDeviceEditModal = false;
       this.adminCustodyDevice = null;
