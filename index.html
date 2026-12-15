@@ -90,7 +90,7 @@
     .body-3 { font-size: 1rem; line-height: 1.5rem; font-weight: 400; }
     .body-6 { font-size: .875rem; line-height: 1.25rem; font-weight: 400; }
     .title-4 { font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
-    .catalog-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 32px 16px 24px; max-width: 1280px; margin: auto; width: 100%; }
+    .catalog-intro { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 16px; padding: 24px 16px; max-width: 1280px; margin: 0 auto; width: 100%; }
     .catalog-intro h1 { color: #fff; max-width: 680px; }
     .catalog-intro p { max-width: 680px; }
     .catalog-stats { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
@@ -106,13 +106,61 @@
     .catalog-view .group:hover h3 { color: #fff; }
     .catalog-specs > div { font-size: .875rem; line-height: 1.25rem; }
     #inventory-section { scroll-margin-top: 88px; }
+    .inventory-status { min-width: 9rem; }
+    .inventory-status .badge {
+      display: inline-block;
+      height: auto;
+      max-width: 100%;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: .75rem;
+      line-height: 1.4;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      vertical-align: middle;
+    }
+    .catalog-copy { display: contents; }
+    .catalog-intro p, .catalog-stats { grid-column: 1 / -1; }
+    .catalog-actions { grid-area: 1 / 2; }
+    #inventory-section input { min-height: 44px; font-size: 1rem; padding-right: 44px; }
+    #inventory-section input::placeholder { color: #aaa; }
+    #inventory-section input:focus { outline: 2px solid #ddd; outline-offset: 2px; }
+    #inventory-section .clear-search { right: 0; width: 44px; height: 44px; font-size: 1rem; }
+    .status-options button { min-height: 40px; flex: auto; color: var(--muted); }
+    .status-options button[aria-pressed=true], .device-actions .btn-red-cta { background: #b83e44; color: white; }
+    .device-actions .btn-red-cta:hover { background: #a33239; }
+    .device-actions button:disabled { background: transparent; color: #ccc; }
+    .category-picker select:focus-visible { outline-color: white; }
+    .category-options { display: flex; gap: 8px; flex-wrap: wrap; }
+    .category-options button { min-height: 36px; }
+    .category-picker { display: none; }
+    .device-heading, .device-actions { flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+    .device-actions button { min-height: 44px; font-size: .875rem; }
+    .device-actions > :last-child { margin-left: auto; }
+    .device-photo:focus-visible { outline-offset: -4px; }
+    .device-photo { height: 192px; }
+    .device-edit { min-width: 44px; min-height: 44px; }
+    @media (max-width: 767px) {
+      .category-options { display: none; }
+      .category-picker { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .875rem; }
+      .category-picker select { flex: 1; min-width: 0; min-height: 44px; border: 1px solid #555; border-radius: 8px; background: var(--surface); color: white; padding-inline: 12px; font-size: 1rem; }
+      .device-photo { height: 144px; }
+      .catalog-view main { padding-block: 16px; }
+    }
     @media (max-width: 639px) {
       #inventory-section { scroll-margin-top: 176px; }
-      .header-layout { gap: 12px; }
+      .header-layout { gap: 4px; padding-block: 8px; }
+      .header-layout button { min-height: 44px; }
+      .header-nav button { flex: auto; }
       .header-nav { order: 3; width: 100%; }
-      .session-access { width: 100%; justify-content: space-between; }
-      .catalog-intro { padding-top: 24px; }
-      .catalog-actions { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+      .session-access { justify-content: space-between; }
+      .catalog-intro { padding-block: 16px; gap: 6px 8px; grid-template-columns: auto auto; }
+      .catalog-intro h1 { font-size: 1.25rem; line-height: 1.75rem; }
+      .catalog-intro p { font-size: .875rem; line-height: 1.25rem; }
+      .catalog-stats { gap: 4px 12px; }
+      .catalog-actions .quiet-button { border: 0; padding: 0 4px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+      #inventory-section { padding-block: 12px; }
+      .catalog-actions { justify-self: end; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -274,9 +322,9 @@
   <div v-show="currentViewMode === 'SHOWROOM'" class="catalog-view flex-1 flex flex-col">
     
     <section class="catalog-intro" aria-labelledby="catalog-title">
-      <div class="space-y-3">
+        <div class="catalog-copy">
         <h1 id="catalog-title" class="heading-4">Thiết bị phòng lab</h1>
-        <p class="body-3 text-brand-grayText">Tra cứu thiết bị, xem tài liệu và đăng ký sử dụng. Nhập mã sinh viên khi cần mượn hoặc trả.</p>
+          <p class="body-3 text-brand-grayText">Nhập mã sinh viên khi mượn hoặc trả thiết bị.</p>
         <div class="catalog-stats">
           <span><strong>{{ devices.length }}</strong> loại thiết bị</span>
           <span><strong>{{ inStockCount }}</strong> chiếc / bộ có sẵn</span>
@@ -285,7 +333,7 @@
         </div>
       </div>
       <div class="catalog-actions">
-        <button @click="showStudentGuide = !showStudentGuide" :aria-expanded="showStudentGuide" aria-controls="student-guide" class="quiet-button">{{ showStudentGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn mượn trả' }}</button>
+        <button @click="showStudentGuide = !showStudentGuide" :aria-expanded="showStudentGuide" aria-controls="student-guide" class="quiet-button" :aria-label="showStudentGuide ? 'Ẩn hướng dẫn mượn trả' : 'Hướng dẫn mượn trả'">{{ showStudentGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn' }}</button>
       </div>
     </section>
 
@@ -294,40 +342,36 @@
       <div class="max-w-7xl mx-auto w-full space-y-2.5">
         <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           
-          <div class="relative flex-1 max-w-md">
+          <div class="relative flex-1 md:max-w-lg">
             <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-brand-grayText"></i>
             <input 
               v-model="searchQuery"
               type="text" 
-              placeholder="Tìm theo tên thiết bị, mã hộp (MCU-01), vị trí tủ..." 
+              aria-label="Tìm thiết bị theo tên, mã hoặc vị trí tủ" placeholder="Tìm tên, mã hoặc vị trí tủ"
               class="w-full bg-brand-card border border-brand-border focus:border-brand-red rounded-xl pl-9 pr-8 py-2 text-sm text-white placeholder-slate-500 focus:outline-none">
-            <button v-if="searchQuery" @click="searchQuery = ''" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-brand-grayText">
+            <button v-if="searchQuery" @click="searchQuery = ''" aria-label="Xóa tìm kiếm" class="clear-search absolute right-3 top-1/2 -translate-y-1/2 text-xs text-brand-grayText">
               <i class="fa-solid fa-circle-xmark"></i>
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5 p-1 bg-brand-card rounded-xl text-center text-sm font-oswald uppercase font-bold border border-brand-border">
+          <div class="status-options flex flex-wrap items-center gap-1.5 p-1 bg-brand-card rounded-xl text-center text-sm font-oswald uppercase font-bold border border-brand-border">
             <button 
-              @click="activeStatusFilter = 'ALL'"
-              :class="activeStatusFilter === 'ALL' ? 'bg-brand-red text-white shadow-md' : 'text-brand-grayText'"
+              @click="activeStatusFilter = 'ALL'" :aria-pressed="activeStatusFilter === 'ALL'"
               class="py-1.5 px-3 rounded-lg transition">
               Tất cả ({{ devices.length }})
             </button>
             <button 
-              v-if="currentStudent" @click="activeStatusFilter = 'MY_HOLDING'"
-              :class="activeStatusFilter === 'MY_HOLDING' ? 'bg-white/10 text-white' : 'text-brand-grayText'"
+              v-if="currentStudent" @click="activeStatusFilter = 'MY_HOLDING'" :aria-pressed="activeStatusFilter === 'MY_HOLDING'"
               class="py-1.5 px-3 rounded-lg transition">
               Đang giữ ({{ myHoldingCount }})
             </button>
             <button 
-              @click="activeStatusFilter = 'IN_STOCK'"
-              :class="activeStatusFilter === 'IN_STOCK' ? 'bg-white/10 text-white' : 'text-brand-grayText'"
+              @click="activeStatusFilter = 'IN_STOCK'" :aria-pressed="activeStatusFilter === 'IN_STOCK'"
               class="py-1.5 px-3 rounded-lg transition">
               Có sẵn ({{ inStockCount }} chiếc/bộ)
             </button>
             <button 
-              v-if="canEditDevices" @click="activeStatusFilter = 'FAULTY'"
-              :class="activeStatusFilter === 'FAULTY' ? 'bg-white/10 text-white' : 'text-brand-grayText'"
+              v-if="canEditDevices" @click="activeStatusFilter = 'FAULTY'" :aria-pressed="activeStatusFilter === 'FAULTY'"
               class="py-1.5 px-3 rounded-lg transition">
               Khóa ({{ faultyCount }})
             </button>
@@ -335,12 +379,17 @@
 
         </div>
 
-        <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar text-sm font-oswald uppercase tracking-wider pt-0.5">
+        <label class="category-picker">Nhóm thiết bị
+          <select v-model="selectedCategory">
+            <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+          </select>
+        </label>
+        <div class="category-options items-center text-sm" role="group" aria-label="Nhóm thiết bị">
           <span class="text-brand-grayText text-xs font-mono mr-1 hidden sm:inline">NHÓM:</span>
           <button 
             v-for="cat in categories" 
             :key="cat"
-            @click="selectedCategory = cat"
+            @click="selectedCategory = cat" :aria-pressed="selectedCategory === cat"
             :class="selectedCategory === cat ? 'bg-white text-black font-black border-white' : 'bg-brand-card text-brand-grayText border-brand-border'"
             class="px-3.5 py-1 rounded-full border whitespace-nowrap transition">
             {{ cat }}
@@ -550,7 +599,7 @@
             class="jdm-card rounded-2xl overflow-hidden flex flex-col group border-tech">
             
             <!-- Card Header -->
-            <div class="p-3.5 pb-2.5 flex items-center justify-between border-b border-white/5 bg-brand-dark/50">
+            <div class="device-heading p-3.5 pb-2.5 flex items-center justify-between border-b border-white/5 bg-brand-dark/50">
               <div class="flex items-center space-x-2">
                 <span class="font-oswald text-xs font-bold px-2 py-0.5 rounded bg-white/5 text-slate-300 uppercase tracking-wider">
                   {{ device.device_id }}
@@ -576,32 +625,25 @@
                   <span>BÁO LỖI / KHÓA</span>
                 </span>
               </div>
+              <button v-if="canEditDevices" @click="openEditDeviceModal(device)" class="device-edit quiet-button" :aria-label="'Sửa thông số và tài liệu ' + device.name" title="Sửa thông số & tài liệu"><i class="fa-solid fa-pen-to-square"></i></button>
             </div>
 
             <!-- Image -->
-            <div class="relative w-full h-48 bg-brand-black overflow-hidden cursor-pointer" @click="openPinoutModal(device)">
+            <button v-if="device.golden_image" class="device-photo relative w-full bg-brand-black overflow-hidden" @click="openPinoutModal(device)" :aria-label="'Xem ảnh và tài liệu ' + device.name">
               <img 
-                :src="device.golden_image || imagePlaceholder" @error="$event.target.src = imagePlaceholder"
+                :src="device.golden_image" @error="$event.target.parentElement.hidden = true" @load="$event.target.parentElement.hidden = false"
                 :alt="device.name" 
                 class="w-full h-full object-cover group-hover:scale-105 transition duration-500 opacity-90 group-hover:opacity-100">
               
-              <div class="absolute bottom-2.5 left-2.5 bg-black/80 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-lg text-xs text-white/90 font-oswald uppercase tracking-wider flex items-center space-x-1.5 shadow-md">
+              <span class="absolute bottom-2.5 left-2.5 bg-black/80 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-lg text-xs text-white/90 font-oswald uppercase tracking-wider flex items-center space-x-1.5 shadow-md">
                 <i class="fa-solid fa-bolt text-slate-300 text-xs"></i>
                 <span>Xem ảnh & tài liệu</span>
-              </div>
-
-              <button 
-                 v-if="canEditDevices"
-                @click.stop="openEditDeviceModal(device)"
-                class="absolute top-2.5 right-2.5 bg-brand-black/85 hover:bg-brand-red text-white p-1.5 rounded-lg border border-white/10 text-xs shadow-lg transition"
-                title="Sửa thông số & tài liệu">
-                <i class="fa-solid fa-pen-to-square"></i>
-              </button>
-            </div>
+              </span>
+            </button>
 
             <!-- Title & Location -->
             <div class="p-4 pb-2.5 space-y-1.5">
-              <h3 class="font-oswald text-base font-bold uppercase tracking-wide text-white leading-snug group-hover:text-slate-300 transition line-clamp-1" :title="device.name">
+              <h3 class="font-oswald text-base font-bold uppercase tracking-wide text-white leading-snug group-hover:text-slate-300 transition line-clamp-2 break-words" :title="device.name">
                 {{ device.name }}
               </h3>
               
@@ -662,7 +704,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="p-4 pt-3 flex items-center justify-between gap-2 mt-auto border-t border-white/5">
+            <div class="device-actions p-4 pt-3 flex items-center justify-between gap-2 mt-auto border-t border-white/5">
               <div class="flex items-center space-x-1.5">
                 <button @click="openPinoutModal(device)" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white border border-brand-border text-xs font-oswald uppercase">
                   <i class="fa-solid fa-file-lines text-slate-300 text-xs mr-1"></i> Tài liệu
@@ -688,7 +730,7 @@
                   v-else-if="device.status === 'Trong kho' && isDeviceAvailable(device)"
                   @click="openTxModal(device, 'Mượn mới')"
                   class="btn-red-cta px-3.5 py-1.5 rounded-lg font-bold text-xs uppercase flex items-center space-x-1 shadow-md">
-                  <span>MƯỢN MÁY</span>
+                <span>Mượn máy</span>
                   <i class="fa-solid fa-chevron-right text-xs"></i>
                 </button>
                 <button 
@@ -703,7 +745,7 @@
                    disabled title="Người đang giữ cần trả về kho trước khi bạn mượn lại"
                   class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-1.5 rounded-lg font-oswald font-bold text-xs uppercase flex items-center space-x-1 shadow-md transition">
                   <i class="fa-solid fa-handshake text-xs mr-1"></i>
-                   <span class="max-w-[140px]">CHỜ NGƯỜI GIỮ TRẢ KHO</span>
+                <span>Chờ trả kho</span>
                 </button>
                 <button v-else-if="device.status === 'Chờ kiểm định'" disabled class="text-slate-200 text-xs px-3 py-1.5">CHỜ CÁN BỘ KIỂM TRA</button>
                 <button v-else-if="device.status === 'Trong kho' && !isDeviceAvailable(device)" disabled class="text-amber-300 text-sm px-3 py-1.5">Đang bảo trì / Khóa</button>
@@ -1587,13 +1629,13 @@
                   <td class="text-slate-300">{{ dev.category }}</td>
                   <td class="text-slate-300 max-w-[140px] truncate" :title="dev.specs_note">{{ dev.specs_note }}</td>
                   <td class="text-slate-300 max-w-[150px] truncate" :title="dev.accessories">{{ dev.accessories }}</td>
-                  <td>
+                  <td class="inventory-status">
                     <span v-if="isManagedResource(dev)" class="text-sm text-cyan-300">{{ resourceDeviceLabel(dev) }} · {{ dev.stock ? dev.stock.available : 0 }}/{{ dev.total_quantity }} trống</span>
                     <span v-else-if="dev.service_status && dev.service_status !== 'ready' || dev.unavailable_quantity" class="text-sm text-amber-300">Bảo trì / Khóa</span>
-                    <span v-else-if="dev.status === 'Trong kho'" class="badge badge-success badge-xs font-oswald uppercase font-bold">Trong kho</span>
-                    <span v-else-if="dev.status === 'Đang mượn'" class="badge badge-warning badge-xs font-oswald uppercase font-bold">Đang mượn: {{ dev.holder_name }}</span>
-                    <span v-else-if="dev.status === 'Chờ kiểm định'" class="badge badge-info badge-xs font-oswald uppercase font-bold">Chờ kiểm định</span>
-                    <span v-else class="badge badge-error badge-xs font-oswald uppercase font-bold">Báo lỗi/Khóa</span>
+                    <span v-else-if="dev.status === 'Trong kho'" class="badge badge-success font-oswald uppercase font-bold">Trong kho</span>
+                    <span v-else-if="dev.status === 'Đang mượn'" class="badge badge-warning font-oswald uppercase font-bold">Đang mượn: {{ dev.holder_name }}</span>
+                    <span v-else-if="dev.status === 'Chờ kiểm định'" class="badge badge-info font-oswald uppercase font-bold">Chờ kiểm định</span>
+                    <span v-else class="badge badge-error font-oswald uppercase font-bold">Báo lỗi/Khóa</span>
                   </td>
                   <td class="text-right whitespace-nowrap">
                     <div class="flex items-center justify-end space-x-1.5">
